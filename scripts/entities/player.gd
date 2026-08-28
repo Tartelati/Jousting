@@ -639,27 +639,28 @@ func _on_combat_area_area_entered(area):
 		# --- Joust Logic ---
 		var enemy_velocity_y = enemy.velocity.y if "velocity" in enemy else 0.0
 		var relative_velocity_y = velocity.y - enemy_velocity_y
+		# Who is on top? (origin y comparison)
+		var player_above = global_position.y < enemy.global_position.y
 
-		if relative_velocity_y > collision_y_threshold: # Player moving down relative to enemy
-			# Check if stomp area is overlapping enemy vulnerable area
-			var is_stomping = false
-			if stomp_area:
-				for overlapping_area in stomp_area.get_overlapping_areas():
-					if overlapping_area.is_in_group("enemy_vulnerable_areas") and overlapping_area.get_parent() == enemy:
-						is_stomping = true
-						break
-			if not is_stomping:
-				GameLog.debug("Player lost joust")
-				die()
-			# else: Stomp success handled by _on_stomp_area_area_entered
+		if player_above and relative_velocity_y > collision_y_threshold:
+			# Player is on top and coming DOWN onto the enemy -> player wins.
+			# Decided by relative vertical velocity, NOT by hurtbox overlap
+			# (which can be wonky and unfairly kill the player going for a stomp).
+			GameLog.debug("Player won joust (falling onto enemy)")
+			if enemy.has_method("defeat"):
+				enemy.defeat(player_index, true, velocity)
+			velocity.y = joust_bounce_velocity # Bounce on successful stomp
+			if collision_sound: collision_sound.play()
 
-		elif relative_velocity_y < -collision_y_threshold: # Player moving up relative to enemy
-			# Player wins joust - bounce handled by _on_stomp_area_area_entered
-			GameLog.debug("Player won joust (velocity check)")
-			# velocity.y = joust_bounce_velocity # Bounce is applied in stomp handler
+		elif not player_above and relative_velocity_y < -collision_y_threshold:
+			# Enemy is on top and coming DOWN onto the player -> enemy wins.
+			# (If the player's stomp area actually touched the enemy first,
+			# the enemy is already an egg and this handler returned earlier.)
+			GameLog.debug("Player lost joust (enemy coming down)")
+			die()
 
 		else:
-			# --- Side Collision / Bounce ---
+			# --- Side Collision / Bounce (no winner) ---
 			GameLog.debug("Side collision player vs enemy")
 			var direction_to_enemy = sign(global_position.x - enemy.global_position.x)
 			if direction_to_enemy == 0: direction_to_enemy = 1
