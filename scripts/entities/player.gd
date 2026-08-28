@@ -34,6 +34,11 @@ var current_speed_level : int = 0
 @export var respawn_delay: float = 2.0
 @export var invincibility_grace_time: float = 1.0 # Brief invincibility after the spawn animation
 
+@export_group("Defeat Flight")
+@export var defeated_fly_speed: float = 200.0 # Horizontal speed of the knightless bird
+@export var defeated_sine_amplitude: float = 140.0 # Vertical bob amplitude of the flight
+@export var defeated_sine_frequency: float = 5.0 # Vertical bob frequency (rad/s)
+
 var device: int = -1 # Device ID: -1 for keyboard, 0+ for controllers
 
 # --- Node References (Update paths as needed in the editor) ---
@@ -191,15 +196,13 @@ func _physics_process(delta):
 		if current_state == State.DEFEATED:
 			defeated_fly_time += delta
 			defeated_time += delta
-			# Fall with a sine-wave bob while drifting off-screen
-			var sine_offset = 30.0 * sin(defeated_fly_time * 4.0)
-			velocity.y = min(velocity.y + gravity * delta, max_fall_speed)
-			velocity.y += sine_offset * delta
+			# Knightless bird flies off-screen with a sine-wave bob (no gravity)
+			velocity.y = defeated_sine_amplitude * sin(defeated_fly_time * defeated_sine_frequency)
 			move_and_slide()
-			# Check if player has left the screen horizontally
+			# Once off-screen (or after a safety timeout), trigger the respawn
 			var viewport_rect = get_viewport_rect().size
-			if (defeated_fly_direction == 1 and global_position.x > viewport_rect.x + 50) or \
-				(defeated_fly_direction == -1 and global_position.x < -50) or defeated_time > 3.0:
+			if (defeated_fly_direction == 1 and global_position.x > viewport_rect.x + 60) or \
+				(defeated_fly_direction == -1 and global_position.x < -60) or defeated_time > 4.0:
 					if not is_respawning:
 						is_respawning = true
 						call_deferred("_start_respawn_timer")
@@ -689,7 +692,7 @@ func _on_stomp_area_area_entered(area):
 
 	if area.is_in_group("enemy_vulnerable_areas"):
 		var enemy = area.get_parent()
-		if not enemy or not enemy.is_in_group("Enemy"): return
+		if not enemy or not enemy.is_in_group("enemies"): return
 
 		# Skip if enemy is already defeated
 		if "current_state" in enemy and "State" in enemy and \
@@ -699,6 +702,15 @@ func _on_stomp_area_area_entered(area):
 		GameLog.debug("Player stomp successful (signal)")
 		velocity.y = joust_bounce_velocity # Apply bounce on successful stomp
 		# Enemy handles its own defeat via its _on_vulnerable_area_area_entered signal
+
+	elif area.is_in_group("player_vulnerable_areas"):
+		# Player-vs-player stomp: falling onto another player's head kills them
+		# (their vulnerable handler calls die()), and we bounce up like vs an enemy.
+		var other_player = area.get_parent()
+		if not other_player or other_player == self or not other_player.is_in_group("players"):
+			return
+		GameLog.debug("[DEBUG] Player%d stomped Player%d (bounce)" % [player_index, other_player.player_index])
+		velocity.y = joust_bounce_velocity
 
 func _on_vulnerable_area_area_entered(area):
 	if not is_alive or is_invincible:
@@ -752,30 +764,22 @@ func die():
 	if not is_alive:
 		return # Already dead
 	
+	# The knight disappears on collision: the sprite switches to the
+	# knightless bird (P%d_defeated) and it flies off-screen with a
+	# sine-wave bob. Respawn (or permanent death) happens once the bird
+	# has left the screen (see _physics_process).
 	is_alive = false
 	defeated_fly_time = 0.0
 	defeated_time = 0.0
 	defeated_fly_direction = 1 if randf() > 0.5 else -1
-	velocity = Vector2(defeated_fly_direction * 80.0, -80.0)
+	velocity = Vector2(defeated_fly_direction * defeated_fly_speed, 0.0)
+	set_collision_mask_value(2, false) # Fly through platforms while leaving the screen
 	set_state(State.DEFEATED)
 	
 	# Lose a life
 	ScoreManager.lose_life(player_index)
-	
-	# Check if this player has any lives left
 	var remaining_lives = ScoreManager.get_lives(player_index)
 	GameLog.debug("[DEBUG] Player%d has %d lives remaining" % [player_index, remaining_lives])
-	
-	if remaining_lives > 0:
-		# Player has lives left - respawn after delay
-		GameLog.debug("[DEBUG] Player%d will respawn (has lives left)" % player_index)
-		# Wait a moment before respawning
-		await get_tree().create_timer(2.0).timeout
-		respawn()
-	else:
-		# Player is permanently dead - no more respawns
-		GameLog.debug("[DEBUG] Player%d is permanently dead (no lives left)" % player_index)
-		set_permanently_dead()
 
 # NEW: Function to handle permanent death
 func set_permanently_dead():

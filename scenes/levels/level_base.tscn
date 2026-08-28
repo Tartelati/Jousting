@@ -114,7 +114,7 @@ position = Vector2(-1, -20)
 shape = SubResource("CircleShape2D_imdmy")
 
 [node name="platform4" type="StaticBody2D" parent="Platforms" unique_id=2049277030 groups=["Platform"]]
-position = Vector2(-7, 0)
+position = Vector2(-7, 18)
 collision_layer = 2
 collision_mask = 13
 
