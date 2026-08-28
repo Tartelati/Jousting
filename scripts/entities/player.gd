@@ -723,6 +723,12 @@ func _on_vulnerable_area_area_entered(area):
 		var enemy = area.get_parent()
 		if not enemy or not enemy.is_in_group("enemies"): return
 
+		# Eggs must not kill the player: ignore stomp areas on defeated eggs
+		# (covers the frame window before the egg's areas are deferred off)
+		if "current_state" in enemy and "State" in enemy and \
+			(enemy.current_state == enemy.State.EGG or enemy.current_state == enemy.State.HATCHING):
+			return
+
 		GameLog.debug("Player was stomped by enemy!")
 		die() # Or lose_life(player_index)
 

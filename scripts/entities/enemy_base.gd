@@ -390,11 +390,16 @@ func defeat(player_index: int, award_score := true, player_velocity: Vector2 = V
 		combat_area.set_deferred("monitorable", false)
 	
 	# An egg must not stomp or be stomped: leaving the stomp area active
-	# would let the freshly-kicked egg kill the player who just defeated it
+	# would let the freshly-kicked egg kill the player who just defeated it.
+	# Both monitoring (does the egg detect) AND monitorable (can the egg be
+	# detected by the player's vulnerable area) must go — otherwise the
+	# player's own vulnerable area still sees the egg's stomp area.
 	if stomp_area:
 		stomp_area.set_deferred("monitoring", false)
+		stomp_area.set_deferred("monitorable", false)
 	if vulnerable_area:
 		vulnerable_area.set_deferred("monitoring", false)
+		vulnerable_area.set_deferred("monitorable", false)
 	
 	# Enable egg area for collection
 	if egg_area:

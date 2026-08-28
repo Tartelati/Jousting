@@ -76,3 +76,34 @@ func test_falling_past_enemy_from_below_does_not_kill():
 	p._on_combat_area_area_entered(e.combat_area)
 
 	assert_true(p.is_alive, "diving under an enemy from below should not kill the player")
+
+
+func test_egg_stomp_area_does_not_kill_player():
+	# A defeated enemy becomes an egg. Its stomp area must not kill the player
+	# (regression: the egg's areas were monitoring-off but still monitorable,
+	# so the PLAYER's vulnerable area detected them and killed the player
+	# while trying to catch the egg).
+	var p = _make_player(Vector2(400, 240), Vector2.ZERO)
+	var e = _make_enemy(Vector2(400, 200), Vector2.ZERO)
+	ScoreManager.reset_lives(1)
+	e.defeat(1, false, Vector2.ZERO) # turn it into an egg
+	assert_eq(e.current_state, e.State.EGG, "enemy should be an egg")
+
+	# Even if the player's vulnerable area touches the egg's stomp area
+	# (same-frame window before the deferred disable), the player must live.
+	p._on_vulnerable_area_area_entered(e.stomp_area)
+	assert_true(p.is_alive, "an egg's stomp area must not kill the player")
+
+
+func test_egg_areas_fully_disabled_after_frame():
+	# The egg must be inert: nothing it carries may be detected by the player.
+	var e = _make_enemy(Vector2(400, 200), Vector2.ZERO)
+	e.defeat(1, false, Vector2.ZERO)
+
+	await wait_seconds(0.1) # let the set_deferred disables apply
+
+	assert_false(e.stomp_area.monitoring, "egg stomp area should not detect")
+	assert_false(e.stomp_area.monitorable, "egg stomp area should not be detectable")
+	assert_false(e.vulnerable_area.monitoring, "egg vulnerable area should not detect")
+	assert_false(e.vulnerable_area.monitorable, "egg vulnerable area should not be detectable")
+	assert_false(e.combat_area.monitoring, "egg combat area should not detect")
