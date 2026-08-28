@@ -30,7 +30,11 @@ func _should_enable() -> bool:
 			return false
 		if arg.ends_with(".gd") and arg.contains("gut"):
 			return false
-	return OS.has_feature("editor") or OS.is_debug_build()
+	# Master switch: "game/debug_mode" in Project Settings (default off).
+	# The editor/debug-build gate additionally keeps release exports quiet
+	# even if the setting was left enabled.
+	return ProjectSettings.get_setting("game/debug_mode", false) \
+		and (OS.has_feature("editor") or OS.is_debug_build())
 
 
 func debug(message: String) -> void:

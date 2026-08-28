@@ -25,8 +25,9 @@ func _ready():
 	
 	# Connect to input events for pause
 	process_mode = Node.PROCESS_MODE_ALWAYS  # Ensure this node processes even when game is paused
-	# Add debug overlay if we're in development mode
-	if OS.has_feature("editor") or OS.is_debug_build():
+	# Add debug overlay only when debug mode is enabled in Project Settings
+	# (game/debug_mode) and we're in an editor/debug context.
+	if ProjectSettings.get_setting("game/debug_mode", false) and (OS.has_feature("editor") or OS.is_debug_build()):
 		var debug_overlay = debug_overlay_scene.instantiate()
 		add_child(debug_overlay)
 

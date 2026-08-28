@@ -4,8 +4,10 @@ var player_index := 1
 
 # Only show in development builds
 func _ready():
-	# Check if we're running from the editor
-	if OS.has_feature("editor") or OS.is_debug_build():
+	# Visible only when debug mode is enabled in Project Settings
+	# (game/debug_mode) AND we're in an editor/debug context, so release
+	# exports never ship the debug panel.
+	if ProjectSettings.get_setting("game/debug_mode", false) and (OS.has_feature("editor") or OS.is_debug_build()):
 		$DebugPanel.visible = true
 	else:
 		$DebugPanel.visible = false
