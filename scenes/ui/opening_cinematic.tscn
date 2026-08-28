@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3 uid="uid://cb2h5vol4uunl"]
+[gd_scene format=3 uid="uid://cb2h5vol4uunl"]
 
 [ext_resource type="Script" uid="uid://bsmlm5ojh3nku" path="res://scripts/ui/true_opening.gd" id="1_adjf4"]
 [ext_resource type="Texture2D" uid="uid://bh6k3ue3ffd0a" path="res://assets/sprites/joyeux_msg_nocolor.png" id="2_img1"]
@@ -504,12 +504,12 @@ _data = {
 &"intro": SubResource("Animation_41ooq")
 }
 
-[node name="OpeningCinematic" type="Control"]
+[node name="OpeningCinematic" type="Control" unique_id=1521288126]
 layout_mode = 3
 anchors_preset = 0
 script = ExtResource("1_adjf4")
 
-[node name="BlackBackground" type="ColorRect" parent="."]
+[node name="BlackBackground" type="ColorRect" parent="." unique_id=355696889]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(800, 600)
 layout_mode = 1
@@ -522,7 +522,7 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0, 0, 0, 1)
 
-[node name="JoyeuxMsgNoColor" type="TextureRect" parent="."]
+[node name="JoyeuxMsgNoColor" type="TextureRect" parent="." unique_id=40793583]
 unique_name_in_owner = true
 modulate = Color(1, 1, 1, 0.0146138)
 layout_mode = 1
@@ -537,51 +537,49 @@ grow_horizontal = 2
 grow_vertical = 2
 texture = ExtResource("2_img1")
 
-[node name="JoyeuxMessage" type="Sprite2D" parent="."]
+[node name="JoyeuxMessage" type="Sprite2D" parent="." unique_id=1304837769]
 position = Vector2(400, 300)
 texture = ExtResource("3_7tt5p")
 
-[node name="JLetter" type="Sprite2D" parent="."]
+[node name="JLetter" type="Sprite2D" parent="." unique_id=637046594]
 position = Vector2(272.5, 125.5)
 scale = Vector2(0.58375, 0.391667)
 texture = ExtResource("4_37bqb")
 offset = Vector2(400, 300)
 
-[node name="OLetter" type="Sprite2D" parent="."]
+[node name="OLetter" type="Sprite2D" parent="." unique_id=1782764580]
 position = Vector2(267, 149)
 scale = Vector2(0.5675, 0.19)
 texture = ExtResource("5_rc1ni")
 offset = Vector2(400, 300)
 
-[node name="ULetter" type="Sprite2D" parent="."]
+[node name="ULetter" type="Sprite2D" parent="." unique_id=1355062202]
 position = Vector2(423, 151.5)
 scale = Vector2(0.3375, 0.175)
 texture = ExtResource("6_38abu")
 offset = Vector2(400, 300)
 
-[node name="SLetter" type="Sprite2D" parent="."]
+[node name="SLetter" type="Sprite2D" parent="." unique_id=1596447102]
 position = Vector2(215, 245)
 scale = Vector2(0.425, 0.216667)
 texture = ExtResource("7_x10to")
 offset = Vector2(400, 300)
 
-[node name="TLetter" type="Sprite2D" parent="."]
+[node name="TLetter" type="Sprite2D" parent="." unique_id=1763216698]
 position = Vector2(45, 356)
 scale = Vector2(0.5175, 0.51)
 texture = ExtResource("8_ceihl")
 offset = Vector2(400, 300)
 
-[node name="TitleFinal" type="Sprite2D" parent="."]
+[node name="TitleFinal" type="Sprite2D" parent="." unique_id=302539354]
 texture = ExtResource("5_img4")
 offset = Vector2(400, 300)
 
-[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+[node name="AnimationPlayer" type="AnimationPlayer" parent="." unique_id=920175385]
 unique_name_in_owner = true
-libraries = {
-&"": SubResource("AnimationLibrary_n3xtk")
-}
-autoplay = "intro"
+libraries/ = SubResource("AnimationLibrary_n3xtk")
+autoplay = &"intro"
 
-[node name="SpraySound" type="AudioStreamPlayer" parent="."]
+[node name="SpraySound" type="AudioStreamPlayer" parent="." unique_id=1246973243]
 unique_name_in_owner = true
 stream = ExtResource("6_sfx")

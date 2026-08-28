@@ -1,0 +1,6 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://cdomyirewc03x"]
+
+[ext_resource type="Shader" path="res://assets/shaders/lava_wave.gdshader" id="1_8cwwc"]
+
+[resource]
+shader = ExtResource("1_8cwwc")
