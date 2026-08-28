@@ -77,7 +77,7 @@ func _input(event):
 
 # Handle dynamic player joining during gameplay
 func _process(_delta):
-	if current_state == GameState.PLAYING and player_nodes.size() < 4:
+	if current_state == GameState.PLAYING and player_nodes.size() < 2:
 		# Check all connected controllers for START button press
 		var joypads = Input.get_connected_joypads()
 
