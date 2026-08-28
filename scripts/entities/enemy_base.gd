@@ -40,6 +40,19 @@ var previous_state = null
 var direction = 1
 var walk_time = 0.0
 
+# The hatching/waving frames come from a 32px-tall sheet, so their content
+# sits higher than the walk/spawn frames (61px). Nudge those animations down
+# so the bird's feet stay where the enemy/egg stood.
+const HATCH_ANIM_OFFSET_Y := 18.0
+
+# Play an enemy animation, compensating per-animation frame-height
+# differences so every animation shares the same feet baseline.
+func _play_animation(anim_name: String) -> void:
+	if not enemy_animation:
+		return
+	enemy_animation.position.y = HATCH_ANIM_OFFSET_Y if (anim_name == "hatching" or anim_name == "waving") else 0.0
+	enemy_animation.play(anim_name)
+
 # NEW: Egg state variables
 var egg_has_touched_ground := false  # Track if egg has hit ground (for bonus)
 var egg_is_bouncing := false  # Track if egg is currently bouncing
@@ -66,7 +79,7 @@ func _ready():
 	ground_raycast.enabled = true # Ensure it's enabled
 	
 	is_invincible = true
-	enemy_animation.play("spawn")
+	_play_animation("spawn")
 	enemy_animation.connect("animation_finished", Callable(self, "_on_enemy_animation_finished"))
 	
 	if hatch_timer:
@@ -103,7 +116,7 @@ func _on_enemy_animation_finished():
 		if current_state == State.FLYING or current_state == State.WALKING:
 			current_state = State.WALKING
 	if enemy_animation.animation == "hatching":
-		enemy_animation.play("waving") # Play waving animation after hatching
+		_play_animation("waving") # Play waving animation after hatching
 
 func _physics_process(delta):
 	# Handle screen wrapping
@@ -128,7 +141,7 @@ func _physics_process(delta):
 			process_walking(delta)
 			if enemy_animation and enemy_animation.animation != "walk":
 				#GameLog.debug("Enemy %s: Switching to walk animation" % name)
-				enemy_animation.play("walk")
+				_play_animation("walk")
 			# Ensure egg area is disabled in walking state
 			if egg_area: egg_area.monitoring = false
 			# Ensure combat area is enabled in walking state
@@ -175,7 +188,7 @@ func screen_wrapping():
 	# No need to change velocity, keep momentum
 
 func process_flying(delta):
-	enemy_animation.play("fly")
+	_play_animation("fly")
 	# Apply gravity
 	velocity.y += gravity * delta
 
@@ -201,11 +214,11 @@ func process_flying(delta):
 		current_state = State.WALKING
 		walk_time = 0
 		if enemy_animation:
-			enemy_animation.play("walk")
+			_play_animation("walk")
 
 
 func process_walking(delta):
-	enemy_animation.play("walk")
+	_play_animation("walk")
 	# Walking behavior
 	walk_time += delta
 
@@ -227,16 +240,22 @@ func process_walking(delta):
 		velocity.y = flap_force  # Initial flap to get airborne
 		# Update animation to flying (would use proper animation in full implementation)
 		if enemy_animation:
-			enemy_animation.play("fly")
+			_play_animation("fly")
 
 	move_and_slide()
+
+	# Turn around when blocked by a wall (e.g., the raised edge of an
+	# adjacent platform) instead of pushing into it forever
+	if is_on_wall():
+		direction *= -1
+		if enemy_animation: enemy_animation.flip_h = (direction < 0)
 
 	# If we're not on floor anymore (walked off edge), switch to flying
 	if not is_on_floor():
 		current_state = State.FLYING
 		# Update animation to flying
 		if enemy_animation:
-			enemy_animation.play("fly")
+			_play_animation("fly")
 
 func check_ground_ahead():
 	# Use the pre-configured raycast
@@ -370,6 +389,13 @@ func defeat(player_index: int, award_score := true, player_velocity: Vector2 = V
 		combat_area.set_deferred("monitoring", false)
 		combat_area.set_deferred("monitorable", false)
 	
+	# An egg must not stomp or be stomped: leaving the stomp area active
+	# would let the freshly-kicked egg kill the player who just defeated it
+	if stomp_area:
+		stomp_area.set_deferred("monitoring", false)
+	if vulnerable_area:
+		vulnerable_area.set_deferred("monitoring", false)
+	
 	# Enable egg area for collection
 	if egg_area:
 		egg_area.set_deferred("monitoring", true)
@@ -448,7 +474,7 @@ func _on_hatch_timer_timeout():
 		if egg_sprite:
 			egg_sprite.visible = false # Hide egg sprite
 		enemy_animation.visible = true
-		enemy_animation.play("hatching") # Play hatching animation
+		_play_animation("hatching") # Play hatching animation
 		# Don't reconnect if already connected
 		if not enemy_animation.is_connected("animation_finished", Callable(self, "_on_enemy_animation_finished")):
 			enemy_animation.connect("animation_finished", Callable(self, "_on_enemy_animation_finished"))
@@ -492,7 +518,7 @@ func spawn_rescue_bird():
 func rescue_from_hatching():
 	if current_state == State.HATCHING:
 		current_state = State.FLYING
-		enemy_animation.play("fly") # Switch back to flying animation
+		_play_animation("fly") # Switch back to flying animation
 
 		if enemy_animation: enemy_animation.visible = true
 		if egg_sprite: egg_sprite.visible = false	

@@ -54,17 +54,17 @@ func test_get_lives_defaults_to_three():
 	assert_eq(ScoreManager.get_lives(99), 3)
 
 
-func test_extra_life_granted_every_1000_points():
-	ScoreManager.add_score(1, 1000)
-	assert_eq(ScoreManager.get_lives(1), 4, "crossing 1000 points grants one extra life")
+func test_extra_life_granted_every_2000_points():
+	ScoreManager.add_score(1, 2000)
+	assert_eq(ScoreManager.get_lives(1), 4, "crossing 2000 points grants one extra life")
 
-	# +500 more (total 1500) is not a full new thousand -> no award
+	# +500 more (total 2500) is not a full new 2000 boundary -> no award
 	ScoreManager.add_score(1, 500)
-	assert_eq(ScoreManager.get_lives(1), 4, "1500 total does not cross the next 1000 boundary")
+	assert_eq(ScoreManager.get_lives(1), 4, "2500 total does not cross the next 2000 boundary")
 
-	# +600 more (total 2100) crosses 2000 -> second award
-	ScoreManager.add_score(1, 600)
-	assert_eq(ScoreManager.get_lives(1), 5, "crossing 2000 grants a second extra life")
+	# +1500 more (total 4000) crosses 4000 -> second award
+	ScoreManager.add_score(1, 1500)
+	assert_eq(ScoreManager.get_lives(1), 5, "crossing 4000 grants a second extra life")
 
 
 func test_extra_life_capped_at_max_lives():

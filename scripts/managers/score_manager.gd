@@ -80,14 +80,14 @@ func add_score(player_index: int, points_to_add: int):
 	scores[player_index] += points_to_add
 	emit_signal("score_changed", player_index, scores[player_index])
 
-	# Award extra life every 1000 points, up to max_lives
+	# Award extra life every 2000 points, up to max_lives
 	var prev_threshold = last_life_score[player_index]
-	var new_threshold = int(scores[player_index] / 1000)
-	if new_threshold > int(prev_threshold / 1000):
+	var new_threshold = int(scores[player_index] / 2000)
+	if new_threshold > int(prev_threshold / 2000):
 		if lives[player_index] < max_lives:
 			lives[player_index] += 1
 			emit_signal("lives_changed", player_index, lives[player_index])
-		last_life_score[player_index] = new_threshold * 1000
+		last_life_score[player_index] = new_threshold * 2000
 
 	update_high_scores(player_index)
 

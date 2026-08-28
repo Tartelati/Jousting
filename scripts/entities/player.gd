@@ -35,7 +35,7 @@ var current_speed_level : int = 0
 @export var invincibility_grace_time: float = 1.0 # Brief invincibility after the spawn animation
 
 @export_group("Defeat Flight")
-@export var defeated_fly_speed: float = 200.0 # Horizontal speed of the knightless bird
+@export var defeated_fly_speed: float = 360.0 # Horizontal speed of the knightless bird (constant)
 @export var defeated_sine_amplitude: float = 140.0 # Vertical bob amplitude of the flight
 @export var defeated_sine_frequency: float = 5.0 # Vertical bob frequency (rad/s)
 
@@ -66,11 +66,13 @@ var direction_during_brake : int = 0
 var hold_change_timer: float = 0.0 # Timer for hold input speed changes
 @export var hold_change_interval: float = 0.2 # Time interval for hold changes
 var invincibility_grace_timer: Timer # Post-spawn invincibility grace
+var original_collision_mask: int = 0 # Restored on respawn after the death flight zeroes it
 
 # --- Initialization ---
 func _ready():
 	hold_change_timer = hold_change_interval # Initialize timer
 	add_to_group("players") # Keep player in group
+	original_collision_mask = collision_mask # Remember the mask before the death flight zeroes it
 	set_state(State.IDLE) # Initialize state properly
 
 	# Post-spawn invincibility grace timer (created before the spawn animation
@@ -766,14 +768,18 @@ func die():
 	
 	# The knight disappears on collision: the sprite switches to the
 	# knightless bird (P%d_defeated) and it flies off-screen with a
-	# sine-wave bob. Respawn (or permanent death) happens once the bird
-	# has left the screen (see _physics_process).
+	# constant-speed, sine-wave flight. Respawn (or permanent death)
+	# happens once the bird has left the screen (see _physics_process).
 	is_alive = false
 	defeated_fly_time = 0.0
 	defeated_time = 0.0
-	defeated_fly_direction = 1 if randf() > 0.5 else -1
+	# Fly toward the NEAREST screen edge: die on the left half -> fly right
+	# (facing right), die on the right half -> fly left (facing left).
+	var viewport_rect = get_viewport_rect().size
+	defeated_fly_direction = 1 if global_position.x < viewport_rect.x / 2.0 else -1
 	velocity = Vector2(defeated_fly_direction * defeated_fly_speed, 0.0)
-	set_collision_mask_value(2, false) # Fly through platforms while leaving the screen
+	animated_sprite.flip_h = defeated_fly_direction < 0
+	collision_mask = 0 # Pass through everything while leaving the screen (constant speed)
 	set_state(State.DEFEATED)
 	
 	# Lose a life
@@ -842,9 +848,9 @@ func respawn():
    
 	velocity = Vector2.ZERO
 	
-	# Restore collision layers
+	# Restore collision
 	set_collision_layer_value(1, true)  # Player layer
-	set_collision_mask_value(2, true)   # Environment collision
+	collision_mask = original_collision_mask # Restore the full mask zeroed during the death flight
 	
 	# Re-enable all areas
 	if stomp_area:
@@ -896,18 +902,45 @@ func _finish_respawn():
 	invincibility_grace_timer.start()
 
 func find_safe_spawn_point():
-	# Look for spawn points in the scene
-	var spawn_points = get_tree().get_nodes_in_group("player_spawn_points")
+	# Spawn points are Marker2Ds in the level with spawn_point.gd attached
+	# (they join the "SpawnPoints" group in _ready).
+	var spawn_points = get_tree().get_nodes_in_group("SpawnPoints")
 	if spawn_points.size() == 0:
 		# Fallback: look for nodes with "spawn" in the name
 		var all_markers = get_tree().get_nodes_in_group("spawn_markers")
 		for marker in all_markers:
 			if "player" in marker.name.to_lower() or "spawn" in marker.name.to_lower():
 				spawn_points.append(marker)
-	
-	if spawn_points.size() > 0:
-		# Return a random spawn point
-		return spawn_points[randi() % spawn_points.size()]
-	
-	GameLog.debug("[DEBUG] No spawn points found for Player%d" % player_index)
-	return null
+
+	if spawn_points.size() == 0:
+		GameLog.debug("[DEBUG] No spawn points found for Player%d" % player_index)
+		return null
+
+	# Prefer spawn points not currently blocked by a nearby player
+	var candidates = []
+	for point in spawn_points:
+		if point is Marker2D:
+			if point.has_method("can_spawn") and not point.can_spawn():
+				continue # Blocked by a player standing there
+			candidates.append(point)
+	if candidates.size() == 0:
+		candidates = spawn_points # All blocked: fall back to any spawn point
+
+	# Pick the candidate FARTHEST from the nearest enemy (safest spawn)
+	var enemies = get_tree().get_nodes_in_group("enemies")
+	var best_point = candidates[0]
+	var best_distance = -1.0
+	for point in candidates:
+		var nearest_enemy_dist = 1e9
+		for enemy in enemies:
+			if not is_instance_valid(enemy):
+				continue
+			var d = point.global_position.distance_to(enemy.global_position)
+			if d < nearest_enemy_dist:
+				nearest_enemy_dist = d
+		if nearest_enemy_dist > best_distance:
+			best_distance = nearest_enemy_dist
+			best_point = point
+
+	GameLog.debug("[DEBUG] Player%d spawns at %s (nearest enemy %.0f px)" % [player_index, best_point.name, best_distance])
+	return best_point
