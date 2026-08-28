@@ -32,6 +32,7 @@ var current_speed_level : int = 0
 
 @export_group("Respawn")
 @export var respawn_delay: float = 2.0
+@export var invincibility_grace_time: float = 1.0 # Brief invincibility after the spawn animation
 
 var device: int = -1 # Device ID: -1 for keyboard, 0+ for controllers
 
@@ -59,13 +60,24 @@ var brake_timer : float = 0.0
 var direction_during_brake : int = 0
 var hold_change_timer: float = 0.0 # Timer for hold input speed changes
 @export var hold_change_interval: float = 0.2 # Time interval for hold changes
+var invincibility_grace_timer: Timer # Post-spawn invincibility grace
 
 # --- Initialization ---
 func _ready():
 	hold_change_timer = hold_change_interval # Initialize timer
 	add_to_group("players") # Keep player in group
 	set_state(State.IDLE) # Initialize state properly
-	animated_sprite.play("P%d_Idle" % player_index)
+
+	# Post-spawn invincibility grace timer (created before the spawn animation
+	# so _finish_respawn() can always start it)
+	invincibility_grace_timer = Timer.new()
+	invincibility_grace_timer.one_shot = true
+	invincibility_grace_timer.wait_time = invincibility_grace_time
+	invincibility_grace_timer.timeout.connect(func(): is_invincible = false)
+	add_child(invincibility_grace_timer)
+
+	# Initial spawn: materialize animation + invincibility (also used on respawn)
+	_begin_spawn_animation()
 
 	# Group checks for debugging
 	debug_groups()
@@ -135,6 +147,11 @@ func set_state(new_state: State):
 			# Keep walking audio playing during brake
 			animated_sprite.play("P%d_Brake" % player_index)
 			hold_change_timer = hold_change_interval # Reset hold timer
+		State.DEFEATED:
+			stop_audio()
+			if death_sound:
+				death_sound.play()
+			animated_sprite.play("P%d_defeated" % player_index)
 
 func get_input_actions():
 	if player_index == 1:
@@ -174,8 +191,9 @@ func _physics_process(delta):
 		if current_state == State.DEFEATED:
 			defeated_fly_time += delta
 			defeated_time += delta
-			# Sine wave: amplitude 30px, period 1.5s
+			# Fall with a sine-wave bob while drifting off-screen
 			var sine_offset = 30.0 * sin(defeated_fly_time * 4.0)
+			velocity.y = min(velocity.y + gravity * delta, max_fall_speed)
 			velocity.y += sine_offset * delta
 			move_and_slide()
 			# Check if player has left the screen horizontally
@@ -187,7 +205,7 @@ func _physics_process(delta):
 						call_deferred("_start_respawn_timer")
 		return
 
-	if is_respawning or is_invincible:
+	if is_respawning:
 		return
 
 	# 2. Apply Gravity
@@ -600,7 +618,8 @@ func screen_wrapping():
 # --- Combat / Interaction Logic ---
 
 func _on_combat_area_area_entered(area):
-	if not is_alive: return
+	if not is_alive or is_invincible:
+		return
 
 	# Player vs Enemy Collision
 	if area.is_in_group("enemy_combat_areas"):
@@ -734,6 +753,10 @@ func die():
 		return # Already dead
 	
 	is_alive = false
+	defeated_fly_time = 0.0
+	defeated_time = 0.0
+	defeated_fly_direction = 1 if randf() > 0.5 else -1
+	velocity = Vector2(defeated_fly_direction * 80.0, -80.0)
 	set_state(State.DEFEATED)
 	
 	# Lose a life
@@ -765,16 +788,16 @@ func set_permanently_dead():
 	set_collision_layer_value(1, false)  # Remove from player collision layer
 	set_collision_mask_value(2, false)   # Stop colliding with environment
 	
-	# Disable all areas
+	# Disable all areas (deferred: setting monitorable during a physics signal callback is blocked)
 	if stomp_area:
 		stomp_area.monitoring = false
-		stomp_area.monitorable = false
+		stomp_area.set_deferred("monitorable", false)
 	if vulnerable_area:
-		vulnerable_area.monitoring = false  
-		vulnerable_area.monitorable = false
+		vulnerable_area.monitoring = false
+		vulnerable_area.set_deferred("monitorable", false)
 	if collection_area:
 		collection_area.monitoring = false
-		collection_area.monitorable = false
+		collection_area.set_deferred("monitorable", false)
 	
 	# Stop all input processing
 	set_physics_process(false)
@@ -830,36 +853,43 @@ func respawn():
 		collection_area.monitoring = true
 		collection_area.monitorable = true
 	
-	# Handle respawn animation
-	var respawn_anim_name = "P%d_Respawn" % player_index  # Use player-specific animation name
-	if animated_sprite.sprite_frames.has_animation(respawn_anim_name):
-		animated_sprite.play(respawn_anim_name)
-		GameLog.debug("[DEBUG] Playing respawn animation: %s" % respawn_anim_name)
-		
-		# Connect to animation_finished signal if not already connected
+	# Handle respawn (materialize) animation + invincibility
+	_begin_spawn_animation()
+
+func _begin_spawn_animation():
+	# Materialize animation: the player is invincible (and frozen) while it plays.
+	is_respawning = true
+	is_invincible = true
+	var spawn_anim_name = "P%d_spawn" % player_index
+	if animated_sprite.sprite_frames.has_animation(spawn_anim_name):
+		animated_sprite.play(spawn_anim_name)
+		GameLog.debug("[DEBUG] Playing spawn animation: %s" % spawn_anim_name)
 		if not animated_sprite.is_connected("animation_finished", Callable(self, "_on_respawn_animation_finished")):
 			animated_sprite.connect("animation_finished", Callable(self, "_on_respawn_animation_finished"))
-		
-		# Wait for the animation to finish (it will call _on_respawn_animation_finished)
 	else:
-		# No respawn animation, finish respawn immediately
-		GameLog.debug("[DEBUG] No respawn animation found ('%s'), finishing respawn immediately" % respawn_anim_name)
+		# No spawn animation available; finish immediately (brief grace still applies)
+		GameLog.debug("[DEBUG] No spawn animation found ('%s'), finishing respawn immediately" % spawn_anim_name)
 		_finish_respawn()
 
-func _on_respawn_animation_finished(anim_name: String):
-	GameLog.debug("[DEBUG] Animation '%s' finished for Player%d" % [anim_name, player_index])
-	if anim_name == ("P%d_Respawn" % player_index) and is_respawning:
+func _on_respawn_animation_finished():
+	GameLog.debug("[DEBUG] Animation '%s' finished for Player%d" % [animated_sprite.animation, player_index])
+	if animated_sprite.animation == ("P%d_spawn" % player_index) and is_respawning:
 		_finish_respawn()
 
 func _finish_respawn():
 	GameLog.debug("[DEBUG] Player%d respawn finished" % player_index)
 	is_respawning = false
-	is_invincible = false
 	set_state(State.IDLE)
+	# set_state() early-returns when already IDLE (the spawn animation doesn't
+	# change the state), so force the idle animation to replace the last spawn frame
+	animated_sprite.play("P%d_Idle" % player_index)
 	
 	# Disconnect the animation signal to prevent future conflicts
 	if animated_sprite.is_connected("animation_finished", Callable(self, "_on_respawn_animation_finished")):
 		animated_sprite.disconnect("animation_finished", Callable(self, "_on_respawn_animation_finished"))
+	
+	# Short invincibility grace so the player can react after materializing
+	invincibility_grace_timer.start()
 
 func find_safe_spawn_point():
 	# Look for spawn points in the scene

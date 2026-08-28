@@ -286,7 +286,9 @@ func _start_egg_wave():
 			enemy_body.global_position = random_marker.global_position
 			get_parent().add_child(enemy_body)
 			
-			# FIX 1: Properly call defeat with a valid player_index and no score award
+			# Turn the freshly-spawned enemy into an egg immediately.
+			# defeat() bails while is_spawning (spawn-invincibility guard), so clear it first.
+			enemy_body.is_spawning = false
 			enemy_body.call_deferred("defeat", 1, false, Vector2.ZERO)
 			
 			GameLog.debug("[DEBUG] Set enemy state to EGG for: %s" % enemy_body.name)

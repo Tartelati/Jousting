@@ -78,10 +78,12 @@ func _ready():
 	# Add areas to groups and connect signals
 	if combat_area:
 		combat_area.add_to_group("enemy_combat_areas") # Add area to group
-		combat_area.connect("area_entered", _on_combat_area_area_entered)
+		if not combat_area.is_connected("area_entered", _on_combat_area_area_entered):
+			combat_area.connect("area_entered", _on_combat_area_area_entered)
 	if vulnerable_area:
 		vulnerable_area.add_to_group("enemy_vulnerable_areas") # Add area to group
-		vulnerable_area.connect("area_entered", _on_vulnerable_area_area_entered)
+		if not vulnerable_area.is_connected("area_entered", _on_vulnerable_area_area_entered):
+			vulnerable_area.connect("area_entered", _on_vulnerable_area_area_entered)
 	if stomp_area:
 		stomp_area.add_to_group("enemy_stomp_areas")
 		# Note: stomp_area doesn't need signal connection - it's detected by players
@@ -97,7 +99,9 @@ func _on_enemy_animation_finished():
 	if enemy_animation.animation == "spawn":
 		is_spawning = false
 		is_invincible = false
-		current_state = State.WALKING
+		# Don't override egg state if this enemy was converted mid-spawn (egg wave)
+		if current_state == State.FLYING or current_state == State.WALKING:
+			current_state = State.WALKING
 	if enemy_animation.animation == "hatching":
 		enemy_animation.play("waving") # Play waving animation after hatching
 
@@ -318,7 +322,7 @@ func process_egg(delta):
 func _on_egg_area_area_entered(area):
 	# Get player_index from the area or its parent
 	var player = area.get_parent()
-	var player_index = player.player_index if player and player.has_method("player_index") else 1
+	var player_index = int(player.get("player_index")) if player and "player_index" in player else 1
 	if (current_state == State.EGG or current_state == State.HATCHING) and area.is_in_group("player_collectors"):
 		GameLog.info("Egg collected by player's collection area!")
 		collect_egg(player_index)
@@ -356,7 +360,9 @@ func defeat(player_index: int, award_score := true, player_velocity: Vector2 = V
 	
 	GameLog.debug("[DEBUG] Egg defeated with player velocity: %s, speed factor: %.2f, egg velocity: %s" % [player_velocity, player_speed_factor, velocity])
 	
-	if enemy_animation: enemy_animation.visible = false
+	if enemy_animation:
+		enemy_animation.stop() # Stop spawn anim so its finished-handler can't override the egg state
+		enemy_animation.visible = false
 	if egg_sprite: egg_sprite.visible = true
 
 	# Disable combat area
@@ -422,7 +428,7 @@ func _on_vulnerable_area_area_entered(area):
 
 	if area.is_in_group("player_stomp_areas"):
 		var player = area.get_parent()
-		var player_index = player.player_index if player and player.has_method("player_index") else 1
+		var player_index = int(player.get("player_index")) if player and "player_index" in player else 1
 		GameLog.debug("[DEBUG] %s being stomped by Player%d" % [name, player_index])
 		GameLog.debug("STOMP!!")
 		if player and player.is_in_group("players"):
