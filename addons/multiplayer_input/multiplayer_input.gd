@@ -61,6 +61,11 @@ func reset():
 
 func _on_joy_connection_changed(device: int, connected: bool):
 	if connected:
+		# Godot 4.7+ also emits this signal for joypads that were already
+		# connected at startup, which reset() has already seeded. Skip the
+		# duplicate pass so InputMap.add_action() doesn't error out.
+		if device_actions.has(device):
+			return
 		_create_actions_for_device(device)
 	else:
 		_delete_actions_for_device(device)
@@ -80,6 +85,12 @@ func _create_actions_for_device(device: int):
 
 		# only copy this event if it is relevant to joypads
 		if events.size() > 0:
+			# Defensive idempotency: if the device action already exists (from a
+			# previous seeding pass), just record it and skip re-creating it
+			# instead of letting InputMap.add_action() error out.
+			if InputMap.has_action(new_action):
+				device_actions[device][core_action] = new_action
+				continue
 			# first add the action with the new name
 			InputMap.add_action(new_action, deadzone)
 			device_actions[device][core_action] = new_action
