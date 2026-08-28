@@ -1,5 +1,5 @@
 extends Node
-## Logger autoload — gated console logging.
+## GameLog autoload — gated console logging.
 ##
 ## All debug/info print chatter in the project routes through here so that
 ## release builds and headless script runs (CI / GUT test suite) stay quiet,

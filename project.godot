@@ -25,7 +25,7 @@ buses/default_bus_layout="uid://yuqe8pu813xb"
 
 [autoload]
 
-Logger="*res://scripts/managers/logger.gd"
+GameLog="*res://scripts/managers/logger.gd"
 GameManager="*res://scripts/managers/game_manager.gd"
 SoundManager="*res://scripts/managers/sound_manager.gd"
 ScoreManager="*res://scripts/managers/score_manager.gd"
