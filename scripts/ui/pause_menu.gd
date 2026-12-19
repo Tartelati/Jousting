@@ -14,6 +14,9 @@ func _ready():
 	for button in [$VBoxContainer/ResumeButton, $VBoxContainer/OptionsButton, $VBoxContainer/QuitButton]:
 		sound_manager.wire_button(button)
 
+	if NetworkManager and NetworkManager.is_online():
+		$VBoxContainer/QuitButton.text = "Leave Match"
+
 func _on_resume_pressed():
 	emit_signal("resume")
 

@@ -63,6 +63,7 @@ var hold_change_timer: float = 0.0 # Timer for hold input speed changes
 var invincibility_grace_timer: Timer # Post-spawn invincibility grace
 var original_collision_layer: int = 0 # Restored on respawn after the death flight zeroes it
 var original_collision_mask: int = 0 # Restored on respawn after the death flight zeroes it
+var is_network_puppet: bool = false # True for remote-owned player (P2 on Host, P1 on Client)
 
 # --- Initialization ---
 func _ready():
@@ -96,6 +97,10 @@ func _ready():
 	if vulnerable_area:
 		vulnerable_area.add_to_group("player_vulnerable_areas")
 		vulnerable_area.connect("area_entered", _on_vulnerable_area_area_entered)
+
+	# On online clients, Host is authoritative for all combat, eggs, and lava.
+	if NetworkManager and NetworkManager.is_client():
+		_disable_authority_areas_for_client()
 
 	GameLog.debug("[DEBUG] Player %s assigned device: %s" % [player_index, device])
 
@@ -158,6 +163,8 @@ func set_state(new_state: State):
 			animated_sprite.play("P%d_defeated" % player_index)
 
 func get_input_actions():
+	if NetworkManager and NetworkManager.is_online() and not is_network_puppet:
+		return {"left": "move_left", "right": "move_right", "flap": "flap"}
 	if player_index == 1:
 		return {"left": "move_left", "right": "move_right", "flap": "flap"}
 	elif player_index == 2:
@@ -185,6 +192,21 @@ func get_input_this_frame() -> Dictionary:
 
 # --- Main Physics Loop ---
 func _physics_process(delta):
+	if is_network_puppet:
+		# On Host, P2's defeated fly-away & respawn timer still runs authoritatively.
+		if NetworkManager and NetworkManager.is_host() and not is_alive and current_state == State.DEFEATED:
+			defeated_fly_time += delta
+			defeated_time += delta
+			velocity.y = defeated_sine_amplitude * sin(defeated_fly_time * defeated_sine_frequency)
+			move_and_slide()
+			var viewport_rect = get_viewport_rect().size
+			if (defeated_fly_direction == 1 and global_position.x > viewport_rect.x + 60) or \
+				(defeated_fly_direction == -1 and global_position.x < -60) or defeated_time > 4.0:
+				if not is_respawning:
+					is_respawning = true
+					call_deferred("_start_respawn_timer")
+		return
+
 	# --- Input Handling ---
 	var input_data = get_input_this_frame()
 	var direction_input = input_data["direction"]
@@ -202,7 +224,9 @@ func _physics_process(delta):
 			var viewport_rect = get_viewport_rect().size
 			if (defeated_fly_direction == 1 and global_position.x > viewport_rect.x + 60) or \
 				(defeated_fly_direction == -1 and global_position.x < -60) or defeated_time > 4.0:
-					if not is_respawning:
+					if NetworkManager and NetworkManager.is_client():
+						visible = false
+					elif not is_respawning:
 						is_respawning = true
 						call_deferred("_start_respawn_timer")
 		return
@@ -636,6 +660,8 @@ func screen_wrapping():
 func _on_combat_area_area_entered(area):
 	if not is_alive or is_invincible:
 		return
+	if NetworkManager and NetworkManager.is_client():
+		return
 
 	# Player vs Enemy Collision
 	if area.is_in_group("enemy_combat_areas"):
@@ -662,6 +688,8 @@ func _on_combat_area_area_entered(area):
 				enemy.defeat(player_index, true, velocity)
 			velocity.y = joust_bounce_velocity # Bounce on successful stomp
 			SoundManager.play_sfx("cb01_joust_player_wins")
+			if NetworkManager and NetworkManager.is_host() and player_index == 2:
+				NetworkManager.send_p2_bounce(velocity, "cb01_joust_player_wins")
 
 		elif not player_above and relative_velocity_y < -collision_y_threshold:
 			# Enemy is on top and coming DOWN onto the player -> enemy wins.
@@ -696,6 +724,8 @@ func _on_combat_area_area_entered(area):
 				enemy.handle_bounce(-direction_to_enemy, side_collision_bounce_x, side_collision_bounce_y)
 
 			SoundManager.play_sfx("cb03_side_bounce_enemy")
+			if NetworkManager and NetworkManager.is_host() and player_index == 2:
+				NetworkManager.send_p2_bounce(velocity, "cb03_side_bounce_enemy")
 
 	# Player vs Platform Collision (Handled by handle_collisions using move_and_slide results)
 	# elif area.is_in_group("Platform"):
@@ -704,6 +734,7 @@ func _on_combat_area_area_entered(area):
 
 func _on_stomp_area_area_entered(area):
 	if not is_alive: return
+	if NetworkManager and NetworkManager.is_client(): return
 
 	if area.is_in_group("enemy_vulnerable_areas"):
 		var enemy = area.get_parent()
@@ -717,20 +748,27 @@ func _on_stomp_area_area_entered(area):
 		GameLog.debug("Player stomp successful (signal)")
 		velocity.y = joust_bounce_velocity # Apply bounce on successful stomp
 		SoundManager.play_sfx("cb01_joust_player_wins")
+		if NetworkManager and NetworkManager.is_host() and player_index == 2:
+			NetworkManager.send_p2_bounce(velocity, "cb01_joust_player_wins")
 		# Enemy handles its own defeat via its _on_vulnerable_area_area_entered signal
 
 	elif area.is_in_group("player_vulnerable_areas"):
 		# Player-vs-player stomp: falling onto another player's head kills them
-		# (their vulnerable handler calls die()), and we bounce up like vs an enemy.
+		# when Friendly Fire is ON; otherwise both players safely bounce apart.
 		var other_player = area.get_parent()
 		if not other_player or other_player == self or not other_player.is_in_group("players"):
 			return
-		GameLog.debug("[DEBUG] Player%d stomped Player%d (bounce)" % [player_index, other_player.player_index])
+		var ff_on = true if not NetworkManager else NetworkManager.is_friendly_fire_enabled()
 		velocity.y = joust_bounce_velocity
-		SoundManager.play_sfx("cb05_pvp_stomp_kill")
+		var sfx = "cb05_pvp_stomp_kill" if ff_on else "cb03_side_bounce_enemy"
+		SoundManager.play_sfx(sfx)
+		if NetworkManager and NetworkManager.is_host() and player_index == 2:
+			NetworkManager.send_p2_bounce(velocity, sfx)
 
 func _on_vulnerable_area_area_entered(area):
 	if not is_alive or is_invincible:
+		return
+	if NetworkManager and NetworkManager.is_client():
 		return
 		
 	if area.is_in_group("enemy_stomp_areas"):
@@ -753,6 +791,17 @@ func _on_vulnerable_area_area_entered(area):
 		if not other_player or not other_player.is_in_group("players"): return
 		if other_player == self: return # Don't stomp yourself
 
+		var ff_on = true if not NetworkManager else NetworkManager.is_friendly_fire_enabled()
+		if not ff_on:
+			var push_dir = sign(global_position.x - other_player.global_position.x)
+			if push_dir == 0: push_dir = 1
+			velocity.x = push_dir * side_collision_bounce_x
+			velocity.y = side_collision_bounce_y
+			SoundManager.play_sfx("cb03_side_bounce_enemy")
+			if NetworkManager and NetworkManager.is_host() and player_index == 2:
+				NetworkManager.send_p2_bounce(velocity, "cb03_side_bounce_enemy")
+			return
+
 		GameLog.debug("Player stomped another player!")
 		SoundManager.play_sfx("cb05_pvp_stomp_kill")
 		die()
@@ -769,6 +818,7 @@ func debug_groups():
 
 func _on_collection_area_area_entered(area):
 	if not is_alive: return
+	if NetworkManager and NetworkManager.is_client(): return
 
 	# Collect Eggs
 	if area.is_in_group("egg_collection_zones"):
@@ -826,6 +876,8 @@ func die():
 	ScoreManager.lose_life(player_index)
 	var remaining_lives = ScoreManager.get_lives(player_index)
 	GameLog.debug("[DEBUG] Player%d has %d lives remaining" % [player_index, remaining_lives])
+	if NetworkManager and NetworkManager.is_host() and player_index == 2:
+		NetworkManager.send_p2_die(defeated_fly_direction, global_position)
 
 # NEW: Function to handle permanent death
 func set_permanently_dead():
@@ -853,6 +905,8 @@ func set_permanently_dead():
 	# Stop all input processing
 	set_physics_process(false)
 	set_process_input(false)
+	if NetworkManager and NetworkManager.is_host() and player_index == 2:
+		NetworkManager.send_p2_permanently_dead()
 	
 	GameLog.debug("[DEBUG] Player%d permanently disabled" % player_index)
 
@@ -909,6 +963,8 @@ func respawn():
 	
 	# Handle respawn (materialize) animation + invincibility
 	_begin_spawn_animation()
+	if NetworkManager and NetworkManager.is_host() and player_index == 2:
+		NetworkManager.send_p2_respawn(global_position)
 
 func _begin_spawn_animation():
 	# Materialize animation: the player is invincible (and frozen) while it plays.
@@ -1002,3 +1058,97 @@ func find_safe_spawn_point():
 
 	GameLog.debug("[DEBUG] Player%d spawns at %s (nearest enemy %.0f px)" % [player_index, best_point.name, best_distance])
 	return best_point
+
+
+# --- Online Multiplayer Sync Helpers ---
+
+func _disable_authority_areas_for_client() -> void:
+	for area in [combat_area, stomp_area, vulnerable_area, collection_area]:
+		if area:
+			area.set_deferred("monitoring", false)
+			area.set_deferred("monitorable", false)
+
+
+func apply_remote_state(
+	pos: Vector2,
+	vel: Vector2,
+	anim_name: String,
+	flip_h: bool,
+	state_int: int,
+	alive: bool,
+	invincible: bool,
+	respawning: bool,
+	vis: bool
+) -> void:
+	if global_position.distance_to(pos) > 200.0:
+		global_position = pos
+	else:
+		global_position = global_position.lerp(pos, 0.55)
+	velocity = vel
+	current_state = state_int as State
+	is_alive = alive
+	is_invincible = invincible
+	is_respawning = respawning
+	visible = vis
+	if animated_sprite:
+		animated_sprite.flip_h = flip_h
+		if anim_name != "" and animated_sprite.sprite_frames and animated_sprite.sprite_frames.has_animation(anim_name):
+			if animated_sprite.animation != anim_name or not animated_sprite.is_playing():
+				animated_sprite.play(anim_name)
+
+
+func apply_remote_client_movement(
+	pos: Vector2,
+	vel: Vector2,
+	anim_name: String,
+	flip_h: bool,
+	state_int: int
+) -> void:
+	if not is_alive or is_respawning:
+		return
+	if global_position.distance_to(pos) > 200.0:
+		global_position = pos
+	else:
+		global_position = global_position.lerp(pos, 0.7)
+	velocity = vel
+	current_state = state_int as State
+	if animated_sprite:
+		animated_sprite.flip_h = flip_h
+		if anim_name != "" and animated_sprite.sprite_frames and animated_sprite.sprite_frames.has_animation(anim_name):
+			if animated_sprite.animation != anim_name or not animated_sprite.is_playing():
+				animated_sprite.play(anim_name)
+
+
+func apply_authoritative_die(fly_dir: int, death_pos: Vector2) -> void:
+	if not is_alive:
+		return
+	global_position = death_pos
+	is_alive = false
+	is_respawning = false
+	defeated_fly_time = 0.0
+	defeated_time = 0.0
+	defeated_fly_direction = fly_dir
+	velocity = Vector2(defeated_fly_direction * defeated_fly_speed, 0.0)
+	if animated_sprite:
+		animated_sprite.flip_h = defeated_fly_direction < 0
+	collision_layer = 0
+	collision_mask = 0
+	_disable_authority_areas_for_client()
+	set_state(State.DEFEATED)
+	SoundManager.play_sfx("pl24_bird_flyaway")
+
+
+func apply_authoritative_respawn(spawn_pos: Vector2) -> void:
+	is_alive = true
+	is_invincible = true
+	is_respawning = true
+	set_state(State.IDLE)
+	visible = true
+	set_physics_process(true)
+	set_process_input(true)
+	global_position = spawn_pos
+	velocity = Vector2.ZERO
+	collision_layer = original_collision_layer if original_collision_layer != 0 else 1
+	collision_mask = original_collision_mask
+	_disable_authority_areas_for_client()
+	_begin_spawn_animation()

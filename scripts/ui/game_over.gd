@@ -10,10 +10,25 @@ signal main_menu
 func _ready():
 	# Set score values
 	var score_manager = get_node("/root/ScoreManager")
+	var is_online = NetworkManager != null and NetworkManager.is_online()
 	var final_score = 0
-	for s in score_manager.scores.values():
-		if s > final_score:
-			final_score = s
+	if is_online:
+		var p1_score = score_manager.get_score(1)
+		var p2_score = score_manager.get_score(2)
+		final_score = score_manager.get_score(NetworkManager.get_local_player_index())
+		if score_label:
+			score_label.text = "P1: %d   |   P2: %d" % [p1_score, p2_score]
+		if NetworkManager.is_client():
+			$VBoxContainer/RestartButton.disabled = true
+			$VBoxContainer/RestartButton.text = "Waiting for Host..."
+			$VBoxContainer/MainMenuButton.text = "Leave Match"
+		else:
+			$VBoxContainer/RestartButton.text = "Play Again (Both)"
+			$VBoxContainer/MainMenuButton.text = "End Session"
+	else:
+		for s in score_manager.scores.values():
+			if s > final_score:
+				final_score = s
 	
 	var qualifies = false
 	if score_manager.high_scores.size() < score_manager.MAX_HIGH_SCORES:

@@ -89,7 +89,12 @@ func add_score(player_index: int, points_to_add: int):
 			lives[player_index] += 1
 			emit_signal("lives_changed", player_index, lives[player_index])
 			SoundManager.play_sfx("fb03_extra_life")
+			if NetworkManager and NetworkManager.is_host():
+				NetworkManager.broadcast_sfx("fb03_extra_life")
 		last_life_score[player_index] = new_threshold * EXTRA_LIFE_STEP
+
+	if NetworkManager and NetworkManager.is_host():
+		NetworkManager.broadcast_score_and_lives(player_index, scores[player_index], lives[player_index])
 
 	update_high_scores(player_index)
 
@@ -127,6 +132,9 @@ func lose_life(player_index: int):
 	lives[player_index] -= 1
 	emit_signal("lives_changed", player_index, lives[player_index])
 	SoundManager.play_sfx("fb04_life_lost")
+	if NetworkManager and NetworkManager.is_host():
+		NetworkManager.broadcast_score_and_lives(player_index, get_score(player_index), lives[player_index])
+		NetworkManager.broadcast_sfx("fb04_life_lost")
 
 	# Only trigger game over if ALL active players have no lives left
 	if lives[player_index] <= 0:
@@ -150,6 +158,8 @@ func lose_life(player_index: int):
 
 		if not any_players_alive:
 			GameLog.debug("[DEBUG] ScoreManager: All players are out of lives, triggering game over")
+			if NetworkManager and NetworkManager.is_host():
+				NetworkManager.broadcast_game_over(get_score(1), get_score(2))
 			game_manager.game_over()
 
 func gain_life(player_index: int):
@@ -183,18 +193,28 @@ func reset_egg_streaks() -> void:
 func emit_score_popup(player_index: int, points_amount: int, world_position: Vector2) -> void:
 	if points_amount > 0:
 		emit_signal("score_popup_requested", player_index, points_amount, world_position)
+		if NetworkManager and NetworkManager.is_host():
+			NetworkManager.broadcast_score_popup(player_index, points_amount, world_position, false, "")
 
 func add_bonus_score(player_index: int, bonus_amount: int, bonus_type: String = "", world_position: Vector2 = Vector2.ZERO):
 	if not scores.has(player_index):
 		scores[player_index] = 0
 	scores[player_index] += bonus_amount
 	emit_signal("score_changed", player_index, scores[player_index])
-	if bonus_type == "Air Catch":
-		SoundManager.play_sfx("eg09_air_catch_bonus")
-	else:
-		SoundManager.play_sfx("fb02_bonus_pop")
+	var sfx = "eg09_air_catch_bonus" if bonus_type == "Air Catch" else "fb02_bonus_pop"
+	SoundManager.play_sfx(sfx)
 	emit_signal("bonus_awarded", player_index, bonus_amount, bonus_type, world_position)
+	if NetworkManager and NetworkManager.is_host():
+		NetworkManager.broadcast_score_and_lives(player_index, scores[player_index], get_lives(player_index))
+		NetworkManager.broadcast_score_popup(player_index, bonus_amount, world_position, true, bonus_type)
+		NetworkManager.broadcast_sfx(sfx)
 	GameLog.info("[ScoreManager] Player %d awarded %d bonus points (%s) at %s" % [player_index, bonus_amount, bonus_type, world_position])
+
+func apply_remote_state(player_index: int, new_score: int, new_lives: int) -> void:
+	scores[player_index] = new_score
+	lives[player_index] = new_lives
+	emit_signal("score_changed", player_index, new_score)
+	emit_signal("lives_changed", player_index, new_lives)
 
 func reset_all_players():
 	# Reset all existing player data

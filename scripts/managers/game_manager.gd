@@ -18,6 +18,7 @@ var debug_overlay_scene = preload("res://scenes/debug/debug_overlay.tscn")
 # References to active scenes/nodes
 var active_ui = null # Can likely be removed if UI is always child of current scene
 var active_level = null
+var _online_pause_menu: Node = null
 
 func _ready():
 	# Don't show main menu automatically here. 
@@ -77,6 +78,8 @@ func _input(event):
 
 # Handle dynamic player joining during gameplay
 func _process(_delta):
+	if NetworkManager and NetworkManager.is_online():
+		return
 	if current_state == GameState.PLAYING and player_nodes.size() < 2:
 		# Check all connected controllers for START button press
 		var joypads = Input.get_connected_joypads()
@@ -108,6 +111,7 @@ func _process(_delta):
 					GameLog.debug("[DEBUG] GameManager: Device-specific action '%s' confirmed for controller %d" % [device_action_name, controller_id])
 
 func show_main_menu():
+	_close_online_pause_menu()
 	SoundManager.stop_all_loops()
 	SpawnManager.clear_queue()
 	# Clear any existing UI
@@ -299,12 +303,18 @@ func setup_new_gameplay_scene(player_index: int, main_game_node):
 	# Debug the MultiplayerInput system
 	debug_multiplayer_input()
 	
-	# Spawn Player 1 at start
-	spawn_players(1) # Spawn single player with default position
+	# Spawn players (online spawns both P1 & P2 with hybrid authority; offline spawns P1)
+	if NetworkManager and NetworkManager.is_online():
+		spawn_online_players()
+	else:
+		spawn_players(1) # Spawn single player with default position
 	
 	# Create and add HUD
 	hud_instance = hud_scene.instantiate()
 	ui_container.add_child(hud_instance)
+	if NetworkManager and NetworkManager.is_online():
+		hud_instance.show_player_hud(1)
+		hud_instance.show_player_hud(2)
 	
 	# Find WaveManager within the newly added level
 	var wave_manager = active_level.get_node_or_null("WaveManager")
@@ -314,12 +324,6 @@ func setup_new_gameplay_scene(player_index: int, main_game_node):
 		hud_instance.setup_wave_manager_connection(wave_manager)
 	else:
 		printerr("Setup: HUD instance does not have setup_wave_manager_connection method!")
-		
-	# Start first wave
-	if wave_manager:
-		wave_manager.start_wave(1)
-	else:
-		printerr("Setup: WaveManager node not found in the loaded level scene!")
 	
 	if wave_manager and hud_instance and not wave_manager.is_connected("wave_started", Callable(hud_instance, "_on_wave_started")):
 		wave_manager.connect("wave_started", Callable(hud_instance, "_on_wave_started"))
@@ -328,12 +332,78 @@ func setup_new_gameplay_scene(player_index: int, main_game_node):
 	SoundManager.play_music("gameplay") # Use autoload directly
 	
 	current_state = GameState.PLAYING
+	
+	# Start first wave (online waits for both Host & Client scenes to be ready)
+	if NetworkManager and NetworkManager.is_online():
+		NetworkManager.notify_gameplay_scene_ready()
+	elif wave_manager:
+		wave_manager.start_wave(1)
+	else:
+		printerr("Setup: WaveManager node not found in the loaded level scene!")
+	
 	GameLog.info("Setup complete: Game Started Successfully") # Debug print
 	
 	# Note: Do NOT clear player_nodes here - we need to track the spawned players for dynamic joining
 	# player_nodes already contains the correctly spawned players from spawn_players(1)
 
+func spawn_online_players() -> void:
+	if not active_level:
+		printerr("No active level to spawn online players in!")
+		return
+
+	var default_positions = [Vector2(200, 467), Vector2(560, 467)]
+	var local_devices = assign_player_inputs(1)
+	var local_device: int = local_devices[0] if local_devices.size() > 0 else -1
+	var local_idx: int = NetworkManager.get_local_player_index()
+
+	for player in player_nodes:
+		if player and is_instance_valid(player):
+			player.queue_free()
+	player_nodes.clear()
+
+	for i in range(2):
+		var p_idx := i + 1
+		var player = player_scene.instantiate()
+		player.player_index = p_idx
+		player.is_network_puppet = (p_idx != local_idx)
+		player.global_position = default_positions[i]
+		player.setup_device(local_device if not player.is_network_puppet else -1)
+		active_level.add_child(player)
+		player_nodes.append(player)
+		GameLog.debug("[DEBUG] GameManager: Spawned Online Player%d (puppet=%s, device=%d)" % [p_idx, player.is_network_puppet, player.device])
+
+
+func _close_online_pause_menu() -> void:
+	if _online_pause_menu and is_instance_valid(_online_pause_menu):
+		_online_pause_menu.queue_free()
+	_online_pause_menu = null
+
+
 func pause_game():
+	# Online sessions use a local non-blocking overlay (never freeze SceneTree).
+	if NetworkManager and NetworkManager.is_online():
+		if current_state != GameState.PLAYING:
+			return
+		if _online_pause_menu and is_instance_valid(_online_pause_menu):
+			_close_online_pause_menu()
+			SoundManager.play_sfx("ui09_pause_close")
+			return
+		var ui_container = get_tree().current_scene.get_node_or_null("%UI")
+		if ui_container:
+			SoundManager.play_sfx("ui08_pause_open")
+			_online_pause_menu = load("res://scenes/ui/pause_menu.tscn").instantiate()
+			ui_container.add_child(_online_pause_menu)
+			_online_pause_menu.connect("resume", func():
+				_close_online_pause_menu()
+				SoundManager.play_sfx("ui09_pause_close")
+			)
+			_online_pause_menu.connect("quit", func():
+				_close_online_pause_menu()
+				NetworkManager.leave_session(true)
+				show_main_menu()
+			)
+		return
+
 	if current_state == GameState.PLAYING:
 		SoundManager.play_sfx("ui08_pause_open")
 		get_tree().paused = true
@@ -368,6 +438,7 @@ func resume_game():
 		SoundManager.play_sfx("ui09_pause_close")
 
 func game_over():
+	_close_online_pause_menu()
 	current_state = GameState.GAME_OVER
 	
 	# Stop gameplay audio and background music
@@ -387,8 +458,18 @@ func game_over():
 		var game_over_instance = game_over_scene.instantiate()
 		ui_container.add_child(game_over_instance)
 		# Connect signals (assuming game_over script handles this or connect here)
-		game_over_instance.connect("restart", start_game)
-		game_over_instance.connect("main_menu", show_main_menu)
+		if NetworkManager and NetworkManager.is_online():
+			game_over_instance.connect("restart", func():
+				if NetworkManager.is_host():
+					NetworkManager.request_rematch()
+			)
+			game_over_instance.connect("main_menu", func():
+				NetworkManager.leave_session(true)
+				show_main_menu()
+			)
+		else:
+			game_over_instance.connect("restart", start_game)
+			game_over_instance.connect("main_menu", show_main_menu)
 		# active_ui = game_over_instance # Store reference if needed
 	else:
 		printerr("Could not find UI container to add Game Over screen!")

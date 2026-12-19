@@ -1,28 +1,40 @@
 # Jousting
 
-This repository is a remake of the classic Atari Joust game. The project is created as a hobby to learn the Godot 4.4 engine.
-
-## Overview
-
-Jousting is a 2D platformer game developed using GDScript, the scripting language for Godot. The aim of this project is to recreate the gameplay and mechanics of the original Atari Joust game while exploring the features and capabilities of the Godot 4.4 engine.
+A Godot 4 remake of the classic Atari ST / Williams **Joust** arcade game.
 
 ## Features
 
-- Classic Joust gameplay mechanics
-- 2D platforming with physics-based movement
-- Enemy AI and challenging levels
-- Retro-inspired graphics and sound effects
+- **Classic Joust Gameplay & Physics:** Flap-based flight, momentum, braking, screen wrapping, lance-height jousting, and knightless bird defeat fly-away.
+- **Official Atari Wave Progression & 3-Tier Enemy AI:**
+  - **Bounder** (500 pts), **Hunter** (750 pts, climbs above player), and **Shadow Lord** (1500 pts, fast aggressive hunter).
+  - Egg-hatch promotion (`Bounder → Hunter → Shadow Lord`), escalating per-wave egg streaks (`250 → 500 → 750 → 1000`), and `+500` green mid-air catch bonus.
+  - Extra life every `20,000` points (capped at 5).
+  - **Survival Waves** (`+3000` no-death bonus), **Egg Waves** (every 5th wave), and **Pterodactyl Boss Waves** (Wave 8+ and 45s anti-stall).
+- **Pterodactyl Boss:** Custom retro pixel-art boss with platform collision, horizontal lunge, and classic open-mouth weak spot (`1000` pts).
+- **Atari ST Presentation & VFX:**
+  - Crisp 6×8 pixel-art `ArcadeFont` HUD, yellow/green floating score popups, and wave intro banners (`WAVE 1 / PREPARE TO JOUST / BUZZARD BAIT!`).
+  - Wave 3 **Burnable Bridge** set-piece with a 10-second animated wavy S-curve pixel flame tongue, glowing embers, and progressive plank collapse over instant-kill lava.
+- **Audio System:** Centralized `SoundManager` supporting selectable **Normal** (retro YM2149-inspired footsteps, braking, egg, and Pterodactyl SFX) and **Mouth SFX** packs, plus menu/gameplay/game-over music.
+- **Local & Online 2-Player Multiplayer:**
+  - **Offline:** Single-player or local 2-player dynamic controller join.
+  - **Online 2-Player (`ENetMultiplayerPeer`):** Dedicated Host/Join lobby from the Main Menu with automatic Internet & LAN IP display, one-click **Copy IP**, non-blocking UPnP port mapping, **Friendly Fire (PvP): ON / OFF** toggle, hybrid authority (Host-authoritative world + zero-latency Client P2 movement), non-blocking local pause overlay, and Host-driven rematch.
 
 ## Getting Started
 
-To run the game, follow these steps:
 1. Clone the repository: `git clone https://github.com/Tartelati/Jousting.git`
-2. Open the project in Godot 4.4
-3. Run the main scene to start the game
+2. Open the project in Godot 4.7+ (or 4.4+).
+3. Run the main scene (`F5`) to start the game.
+
+### Playing Online (2 Players)
+
+1. From the Main Menu, click **Online Multiplayer**.
+2. **Host (Player 1):** Keep port `7777` (or pick any UDP port `1024–65535`) and click **Host Game**. Share your **LAN IP** (same Wi-Fi) or **Internet IP** (over the internet, using the **Copy IP** button).
+3. **Friend (Player 2):** Enter the Host's IP and port `7777`, then click **Join Game**.
+4. **Host:** Toggle **Friendly Fire** if desired and click **Start Match (Wave 1)**.
 
 ## Testing
 
-Unit tests run with the [GUT](https://github.com/bitwes/Gut) framework (v9.4.0, for Godot 4.4).
+Unit tests run with the [GUT](https://github.com/bitwes/Gut) framework (v9.4.0). Currently **14 test scripts / 90 tests / 381 assertions**.
 
 Run the suite headlessly:
 

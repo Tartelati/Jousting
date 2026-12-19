@@ -49,6 +49,10 @@ horizontal_alignment = 1
 layout_mode = 2
 text = "Start Game"
 
+[node name="OnlineButton" type="Button" parent="VBoxContainer"]
+layout_mode = 2
+text = "Online Multiplayer"
+
 [node name="OptionsButton" type="Button" parent="VBoxContainer"]
 layout_mode = 2
 text = "Options"
@@ -56,3 +60,11 @@ text = "Options"
 [node name="QuitButton" type="Button" parent="VBoxContainer"]
 layout_mode = 2
 text = "Quit"
+
+[node name="NoticeLabel" type="Label" parent="VBoxContainer"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.94, 0.23, 1)
+text = ""
+horizontal_alignment = 1
+autowrap_mode = 2

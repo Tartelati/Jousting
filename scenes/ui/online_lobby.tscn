@@ -1,0 +1,212 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/online_lobby.gd" id="1_lobby"]
+
+[node name="OnlineLobby" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_lobby")
+
+[node name="DimBackground" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.05, 0.03, 0.2, 0.88)
+
+[node name="CenterContainer" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="PanelContainer" type="PanelContainer" parent="CenterContainer"]
+custom_minimum_size = Vector2(520, 420)
+layout_mode = 2
+
+[node name="MarginContainer" type="MarginContainer" parent="CenterContainer/PanelContainer"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="RootVBox" type="VBoxContainer" parent="CenterContainer/PanelContainer/MarginContainer"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HeaderLabel" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "ONLINE 2-PLAYER LOBBY"
+horizontal_alignment = 1
+
+[node name="MyIpBox" type="HBoxContainer" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="MyIpLabel" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/MyIpBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.62, 0.9, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "Your IP: Looking up...  |  LAN: 127.0.0.1"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="CopyIpButton" type="Button" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/MyIpBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Copy IP"
+
+[node name="HSeparator" type="HSeparator" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox"]
+layout_mode = 2
+
+[node name="ModePanel" type="VBoxContainer" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="HostSectionLabel" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/ModePanel"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Host a Session (Player 1)"
+
+[node name="HostRow" type="HBoxContainer" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/ModePanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HostPortLabel" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/ModePanel/HostRow"]
+layout_mode = 2
+text = "Port:"
+
+[node name="HostPortInput" type="LineEdit" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/ModePanel/HostRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+text = "7777"
+placeholder_text = "7777"
+
+[node name="HostButton" type="Button" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/ModePanel/HostRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Host Game"
+
+[node name="HSeparator2" type="HSeparator" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/ModePanel"]
+layout_mode = 2
+
+[node name="JoinSectionLabel" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/ModePanel"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Join a Session (Player 2)"
+
+[node name="JoinRow" type="HBoxContainer" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/ModePanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="JoinIpLabel" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/ModePanel/JoinRow"]
+layout_mode = 2
+text = "IP:"
+
+[node name="JoinIpInput" type="LineEdit" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/ModePanel/JoinRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "127.0.0.1"
+placeholder_text = "127.0.0.1"
+
+[node name="JoinPortLabel" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/ModePanel/JoinRow"]
+layout_mode = 2
+text = "Port:"
+
+[node name="JoinPortInput" type="LineEdit" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/ModePanel/JoinRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(80, 0)
+layout_mode = 2
+text = "7777"
+placeholder_text = "7777"
+
+[node name="JoinButton" type="Button" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/ModePanel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Join Game"
+
+[node name="RoomPanel" type="VBoxContainer" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="RoomTitleLabel" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/RoomPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "HOSTING ONLINE MATCH"
+horizontal_alignment = 1
+
+[node name="NetworkInfoLabel" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/RoomPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "LAN IP: 127.0.0.1 | Port: 7777"
+horizontal_alignment = 1
+
+[node name="UpnpLabel" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/RoomPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "UPnP: Checking router..."
+horizontal_alignment = 1
+
+[node name="HSeparator3" type="HSeparator" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/RoomPanel"]
+layout_mode = 2
+
+[node name="P1SlotLabel" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/RoomPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Player 1 (Gold): YOU (Host)"
+
+[node name="P2SlotLabel" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/RoomPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Player 2 (Blue): Waiting for player..."
+
+[node name="FriendlyFireToggle" type="CheckButton" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/RoomPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+button_pressed = true
+text = "Friendly Fire (PvP): ON"
+
+[node name="StartMatchButton" type="Button" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox/RoomPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "Start Match (Wave 1)"
+
+[node name="Spacer" type="Control" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="StatusLabel" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.94, 0.23, 1)
+text = ""
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="BackButton" type="Button" parent="CenterContainer/PanelContainer/MarginContainer/RootVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Back"

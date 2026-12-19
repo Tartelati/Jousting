@@ -73,6 +73,8 @@ func _find_spawn_points_recursive(node):
 		_find_spawn_points_recursive(child)
 
 func _process(delta):
+	if NetworkManager and NetworkManager.is_client():
+		return
 	if wave_in_progress and not is_egg_wave:
 		if intro_delay_remaining > 0.0:
 			intro_delay_remaining = maxf(0.0, intro_delay_remaining - delta)
@@ -139,6 +141,8 @@ func start_wave(wave_number = -1):
 		_start_egg_wave()
 		emit_signal("wave_started", current_wave)
 		SoundManager.play_sfx("fb07_egg_wave_start")
+		if NetworkManager and NetworkManager.is_host():
+			NetworkManager.broadcast_wave_started(current_wave, true, false, false)
 		return
 	# --------------------------
 	
@@ -157,6 +161,8 @@ func start_wave(wave_number = -1):
 		wave_in_progress = true
 		emit_signal("wave_started", current_wave)
 		SoundManager.play_sfx("fb05_wave_start")
+		if NetworkManager and NetworkManager.is_host():
+			NetworkManager.broadcast_wave_started(current_wave, false, is_survival_wave, is_pterodactyl_wave)
 
 	# Spawning is driven incrementally by _process() -> spawn_enemy(), which
 	# respects spawn_interval, platform-disabled markers, and can_spawn().
@@ -354,6 +360,8 @@ func spawn_enemy():
 	
 	# Add enemy to the scene (WaveManager's parent is the level)
 	get_parent().add_child(enemy)
+	if NetworkManager and NetworkManager.is_host():
+		NetworkManager.register_host_entity(enemy, enemy_type)
 	if spawn_point.has_method("reserve_for_enemy"):
 		spawn_point.reserve_for_enemy(enemy)
 	if not _wave_spawn_queue.is_empty():
@@ -372,6 +380,8 @@ func spawn_pterodactyl() -> Node:
 	ptero.direction = 1 if from_left else -1
 	ptero.global_position = Vector2(-40.0 if from_left else viewport_w + 40.0, randf_range(150.0, 310.0))
 	parent_node.add_child(ptero)
+	if NetworkManager and NetworkManager.is_host():
+		NetworkManager.register_host_entity(ptero, NetworkManager.EntityKind.PTERODACTYL)
 	return ptero
 
 func _start_egg_wave():
@@ -403,6 +413,8 @@ func _start_egg_wave():
 		if enemy_body:
 			enemy_body.global_position = random_marker.global_position
 			get_parent().add_child(enemy_body)
+			if NetworkManager and NetworkManager.is_host():
+				NetworkManager.register_host_entity(enemy_body, NetworkManager.EntityKind.BOUNDER)
 			
 			# Turn the freshly-spawned enemy into an egg immediately.
 			# defeat() bails while is_spawning (spawn-invincibility guard), so clear it first.
@@ -425,11 +437,29 @@ func wave_finished():
 		else:
 			ScoreManager.add_score(1, SURVIVAL_BONUS_POINTS)
 		emit_signal("survival_bonus_awarded", SURVIVAL_BONUS_POINTS)
+		if NetworkManager and NetworkManager.is_host():
+			NetworkManager.broadcast_survival_bonus(SURVIVAL_BONUS_POINTS)
 	emit_signal("wave_completed", current_wave)
 	SoundManager.play_sfx("fb06_wave_complete")
+	if NetworkManager and NetworkManager.is_host():
+		NetworkManager.broadcast_sfx("fb06_wave_complete")
 
 	# Start next wave after a delay (with countdown ticks)
 	for i in 3:
 		await get_tree().create_timer(1.0).timeout
 		SoundManager.play_sfx("fb08_next_wave_tick")
+		if NetworkManager and NetworkManager.is_host():
+			NetworkManager.broadcast_sfx("fb08_next_wave_tick")
 	start_wave()
+
+
+func apply_remote_wave_start(wave_number: int, is_egg: bool, is_survival: bool, is_ptero: bool) -> void:
+	current_wave = wave_number
+	is_egg_wave = is_egg
+	is_survival_wave = is_survival
+	is_pterodactyl_wave = is_ptero
+	wave_in_progress = true
+	_update_platform_states(current_wave)
+	_update_bridge_state(current_wave)
+	emit_signal("wave_started", current_wave)
+	SoundManager.play_sfx("fb07_egg_wave_start" if is_egg else "fb05_wave_start")

@@ -671,6 +671,8 @@ func spawn_rescue_bird():
 	var target_parent: Node = get_tree().current_scene if get_tree().current_scene else get_parent()
 	if target_parent:
 		target_parent.add_child(rescue_bird)
+		if NetworkManager and NetworkManager.is_host():
+			NetworkManager.register_host_entity(rescue_bird, NetworkManager.EntityKind.RESCUE_BIRD)
 
 func _get_promoted_scene_path() -> String:
 	# Official Joust egg-hatch promotion:
@@ -698,6 +700,9 @@ func rescue_from_hatching() -> Node:
 			promoted.global_position = global_position
 			promoted.direction = direction
 			get_parent().add_child(promoted)
+			if NetworkManager and NetworkManager.is_host():
+				var promoted_kind := NetworkManager.EntityKind.HUNTER if enemy_kind == "basic" else NetworkManager.EntityKind.SHADOW_LORD
+				NetworkManager.register_host_entity(promoted, promoted_kind)
 			# Promoted knight immediately takes flight (skip initial spawn freeze).
 			promoted.is_spawning = false
 			promoted.is_invincible = false

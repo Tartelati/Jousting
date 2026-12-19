@@ -15,6 +15,8 @@ func _exit_tree():
 	SoundManager.stop_loop("lava_ambient")
 
 func _on_body_entered(body):
+	if NetworkManager and NetworkManager.is_client():
+		return
 	if body.is_in_group("players"):
 		SoundManager.play_sfx("hz02_lava_player_sizzle")
 		body.die()
