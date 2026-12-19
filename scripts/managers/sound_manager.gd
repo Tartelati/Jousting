@@ -192,6 +192,8 @@ const SFX_CONFIG := {
 	"fb06_wave_complete": {},
 	"fb07_egg_wave_start": {},
 	"fb08_next_wave_tick": {"throttle_ms": 100, "volume_db": -4.0},
+	"fb09_buzzard_bait": {"ui": true, "throttle_ms": 100},
+	"fb10_survival_bonus": {"ui": true, "throttle_ms": 100},
 
 	# --- Hazards / environment ----------------------------------------------
 	"hz01_lava_ambient": {"volume_db": -8.0},

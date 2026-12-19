@@ -51,7 +51,9 @@ func process_flying(delta):
 	
 	# Horizontal movement
 	velocity.x = direction * move_speed
-	
+
+	_avoid_lava()
+
 	# Check if landed on a platform while flying
 	if current_state == State.FLYING and is_on_floor():
 		current_state = State.WALKING

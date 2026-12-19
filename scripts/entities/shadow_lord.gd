@@ -56,5 +56,6 @@ func process_flying(delta):
 	
 	# Screen wrapping
 	screen_wrapping()
-	
+
+	_avoid_lava()
 	move_and_slide()

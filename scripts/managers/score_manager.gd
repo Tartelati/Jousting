@@ -5,6 +5,7 @@ signal score_changed(player_index: int, new_score: int)
 signal high_score_changed(new_high_score)
 signal lives_changed(player_index: int, new_lives: int)
 signal bonus_awarded(player_index: int, bonus_amount: int, bonus_type: String, world_position: Vector2)  # NEW with world position
+signal score_popup_requested(player_index: int, points_amount: int, world_position: Vector2)
 
 const DEFAULT_LIVES := 3
 const MAX_HIGH_SCORES := 5
@@ -163,6 +164,10 @@ func get_score(player_index: int) -> int:
 
 func get_lives(player_index: int) -> int:
 	return lives.get(player_index, DEFAULT_LIVES)
+
+func emit_score_popup(player_index: int, points_amount: int, world_position: Vector2) -> void:
+	if points_amount > 0:
+		emit_signal("score_popup_requested", player_index, points_amount, world_position)
 
 func add_bonus_score(player_index: int, bonus_amount: int, bonus_type: String = "", world_position: Vector2 = Vector2.ZERO):
 	if not scores.has(player_index):

@@ -321,7 +321,7 @@ func setup_new_gameplay_scene(player_index: int, main_game_node):
 	else:
 		printerr("Setup: WaveManager node not found in the loaded level scene!")
 	
-	if wave_manager and hud_instance: 
+	if wave_manager and hud_instance and not wave_manager.is_connected("wave_started", Callable(hud_instance, "_on_wave_started")):
 		wave_manager.connect("wave_started", Callable(hud_instance, "_on_wave_started"))
 	
 	# Start background music

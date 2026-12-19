@@ -22,5 +22,6 @@ func process_flying(delta):
 	
 	# Horizontal movement
 	velocity.x = direction * move_speed
-	
+
+	_avoid_lava()
 	move_and_slide()

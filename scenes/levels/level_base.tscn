@@ -197,6 +197,8 @@ shape = SubResource("RectangleShape2D_4vntt")
 
 [node name="Lava" type="Area2D" parent="." unique_id=440750219]
 position = Vector2(400, 300)
+collision_layer = 0
+collision_mask = 13
 script = ExtResource("7_40ga3")
 
 [node name="Sprite2D" type="Sprite2D" parent="Lava" unique_id=1457424823]

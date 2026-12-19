@@ -1,5 +1,7 @@
 extends CharacterBody2D
 
+signal spawn_animation_finished
+
 enum State {FLYING, WALKING, EGG, HATCHING, DEAD}
 
 @export_group("Movement")
@@ -32,6 +34,7 @@ enum State {FLYING, WALKING, EGG, HATCHING, DEAD}
 @export_group("Ground Check (Walking)")
 @export var ground_check_distance_ahead: float = 20.0
 @export var ground_check_distance_down: float = 30.0
+@export var lava_avoid_margin: float = 105.0 # Keep flying enemies above the lava pit
 
 # Internal State
 var current_state = State.FLYING
@@ -114,6 +117,7 @@ var egg_bounce_count := 0  # Track number of bounces
 @onready var enemy_animation: AnimatedSprite2D = $AnimatedSprite2D
 var ground_raycast: RayCast2D # Declare variable for the raycast
 var is_spawning := true
+var _spawn_finished_emitted := false
 
 func _ready():
 	add_to_group("enemies")
@@ -163,10 +167,17 @@ func _ready():
 		egg_area.connect("area_entered", _on_egg_area_area_entered)
 		egg_area.set_deferred("monitoring", false)  # Start disabled
 
+func _emit_spawn_finished() -> void:
+	if _spawn_finished_emitted:
+		return
+	_spawn_finished_emitted = true
+	spawn_animation_finished.emit()
+
 func _on_enemy_animation_finished():
 	if enemy_animation.animation == "spawn":
 		is_spawning = false
 		is_invincible = false
+		_emit_spawn_finished()
 		# Don't override egg state if this enemy was converted mid-spawn (egg wave)
 		if current_state == State.FLYING or current_state == State.WALKING:
 			current_state = State.WALKING
@@ -246,6 +257,16 @@ func screen_wrapping():
 		global_position.x = buffer
 	# No need to change velocity, keep momentum
 
+func _avoid_lava() -> void:
+	# Keep flying enemies from dipping into the lava pit at the bottom of the screen.
+	var viewport_height := get_viewport_rect().size.y
+	if viewport_height <= 0.0:
+		return
+	var avoid_y := viewport_height - lava_avoid_margin
+	if global_position.y >= avoid_y and velocity.y > -20.0:
+		velocity.y = flap_force
+		SoundManager.play_sfx(_flap_sfx_key())
+
 func process_flying(delta):
 	_play_animation("fly")
 	# Apply gravity
@@ -264,6 +285,7 @@ func process_flying(delta):
 		direction *= -1
 		if enemy_animation: enemy_animation.flip_h = (direction < 0)
 		
+	_avoid_lava()
 	var just_hit_floor = false
 	var vertical_velocity_before_move = velocity.y # Store velocity before move_and_slide
 
@@ -434,6 +456,7 @@ func defeat(player_index: int, award_score := true, player_velocity: Vector2 = V
 
 	current_state = State.EGG
 	is_spawning = false # Ensure we are not in spawning state
+	_emit_spawn_finished()
 	SoundManager.play_sfx(_defeat_sfx_key())
 	SoundManager.play_sfx("en16_enemy_to_egg")
 	SoundManager.stop_loop(_hatch_loop_key())
@@ -498,8 +521,32 @@ func defeat(player_index: int, award_score := true, player_velocity: Vector2 = V
 	# Signal to score manager to add points (only if awarded)
 	if award_score:
 		ScoreManager.add_score(player_index, points_value)
+		ScoreManager.emit_score_popup(player_index, points_value, global_position)
 	
 	GameLog.info("Enemy %s defeated" % name)
+
+func kill_in_lava() -> void:
+	# Lava destroys enemies and eggs immediately without spawning an egg or awarding score.
+	if current_state == State.DEAD:
+		return
+	current_state = State.DEAD
+	is_spawning = false
+	_emit_spawn_finished()
+	SoundManager.stop_loop(_hatch_loop_key())
+	SoundManager.stop_loop(_fly_loop_key())
+	if combat_area:
+		combat_area.set_deferred("monitoring", false)
+		combat_area.set_deferred("monitorable", false)
+	if egg_area:
+		egg_area.set_deferred("monitoring", false)
+		egg_area.set_deferred("monitorable", false)
+	if stomp_area:
+		stomp_area.set_deferred("monitoring", false)
+		stomp_area.set_deferred("monitorable", false)
+	if vulnerable_area:
+		vulnerable_area.set_deferred("monitoring", false)
+		vulnerable_area.set_deferred("monitorable", false)
+	queue_free()
 
 func collect_egg(player_index):
 	if current_state == State.DEAD: return
@@ -514,9 +561,11 @@ func collect_egg(player_index):
 	# Add base score
 	ScoreManager.add_score(player_index, base_egg_score)
 	
-	# Add bonus if air catch
+	# Add bonus if air catch; otherwise show base egg points popup
 	if is_air_catch:
 		ScoreManager.add_bonus_score(player_index, 100, "Air Catch", egg_world_position)
+	else:
+		ScoreManager.emit_score_popup(player_index, base_egg_score, egg_world_position)
 	
 	# Disable both areas
 	if combat_area:
@@ -582,17 +631,17 @@ func spawn_rescue_bird():
 	var spawn_x = 0.0
 	var target_x = global_position.x
 
-	if global_position.x < viewport_size.x / 2:
-		# Spawn from left
-		spawn_x = -50
-		rescue_bird.direction = 1
-		GameLog.debug("[DEBUG] Rescue bird direction set to 1 (left to right)")
-
-	else:
-		# Spawn from right
+	# Spawn from the FURTHEST screen edge so the player has time to intercept the egg.
+	if global_position.x < viewport_size.x / 2.0:
+		# Egg is on the left half -> spawn rescue bird from the right edge
 		spawn_x = viewport_size.x + 50
 		rescue_bird.direction = -1
-		GameLog.debug("[DEBUG] Rescue bird direction set to -1 (right to left)")
+		GameLog.debug("[DEBUG] Rescue bird direction set to -1 (right to left, furthest edge)")
+	else:
+		# Egg is on the right half -> spawn rescue bird from the left edge
+		spawn_x = -50
+		rescue_bird.direction = 1
+		GameLog.debug("[DEBUG] Rescue bird direction set to 1 (left to right, furthest edge)")
 
 
 	rescue_bird.global_position = Vector2(spawn_x, spawn_y)
@@ -601,7 +650,9 @@ func spawn_rescue_bird():
 	GameLog.debug("[DEBUG] Rescue bird position:  %s  target_x:  %s" % [rescue_bird.global_position, target_x])
 
 
-	get_tree().current_scene.add_child(rescue_bird)
+	var target_parent: Node = get_tree().current_scene if get_tree().current_scene else get_parent()
+	if target_parent:
+		target_parent.add_child(rescue_bird)
 
 func rescue_from_hatching():
 	if current_state == State.HATCHING:

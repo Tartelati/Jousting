@@ -2,6 +2,11 @@ extends Node
 
 signal wave_started(wave_number)
 signal wave_completed(wave_number)
+signal survival_bonus_awarded(bonus_points: int)
+
+const SURVIVAL_BONUS_POINTS := 3000
+const WAVE1_INTRO_DELAY := 2.6
+const NORMAL_INTRO_DELAY := 1.4
 
 # Wave configuration
 var current_wave = 0
@@ -9,6 +14,10 @@ var enemies_per_wave_base = 3
 var enemies_per_wave_increment = 2
 var enemies_remaining = 0
 var wave_in_progress = false
+var is_survival_wave = false
+var intro_delay_remaining: float = 0.0
+var _player_died_during_wave: bool = false
+var _last_seen_lives := {}
 
 # Enemy scenes
 var enemy_basic_scene = preload("res://scenes/entities/enemy_base.tscn")
@@ -27,6 +36,14 @@ func _ready():
 	var parent = get_parent()
 	if parent:
 		_find_spawn_points_recursive(parent)
+	if ScoreManager and not ScoreManager.is_connected("lives_changed", _on_player_lives_changed):
+		ScoreManager.connect("lives_changed", _on_player_lives_changed)
+
+func _on_player_lives_changed(player_index: int, new_lives: int) -> void:
+	var prev_lives: int = _last_seen_lives.get(player_index, ScoreManager.DEFAULT_LIVES)
+	_last_seen_lives[player_index] = new_lives
+	if wave_in_progress and new_lives < prev_lives:
+		_player_died_during_wave = true
 		
 func _find_spawn_points_recursive(node):
 	for child in node.get_children():
@@ -36,6 +53,9 @@ func _find_spawn_points_recursive(node):
 
 func _process(delta):
 	if wave_in_progress and not is_egg_wave and enemies_remaining > 0:
+		if intro_delay_remaining > 0.0:
+			intro_delay_remaining = maxf(0.0, intro_delay_remaining - delta)
+			return
 		# Handle enemy spawning
 		spawn_timer += delta
 		if spawn_timer >= spawn_interval:
@@ -60,6 +80,8 @@ func _process(delta):
 
 func start_wave(wave_number = -1):
 	is_egg_wave = false # Reset flag
+	is_survival_wave = false
+	_player_died_during_wave = false
 	if wave_number > 0:
 		current_wave = wave_number
 	else:
@@ -75,16 +97,20 @@ func start_wave(wave_number = -1):
 	# --- Check for Egg Wave ---
 	if current_wave > 0 and current_wave % 5 == 0:
 		is_egg_wave = true
+		intro_delay_remaining = 0.0
 		_start_egg_wave()
 		emit_signal("wave_started", current_wave)
 		SoundManager.play_sfx("fb07_egg_wave_start")
 		return
 	# --------------------------
 	
-	# --- Normal Enemy Wave Setup ---
+	# --- Normal / Survival Enemy Wave Setup ---
+	is_survival_wave = (current_wave == 2 or (current_wave > 2 and current_wave % 5 == 2))
 	var num_enemies = enemies_per_wave_base + (current_wave - 1) * enemies_per_wave_increment
 	enemies_remaining = num_enemies
 	spawn_interval = max(0.5, 1.5 - (current_wave - 1) * 0.1)
+	spawn_timer = 0.0
+	intro_delay_remaining = WAVE1_INTRO_DELAY if current_wave == 1 else NORMAL_INTRO_DELAY
 
 	if not wave_in_progress:
 		wave_in_progress = true
@@ -263,6 +289,8 @@ func spawn_enemy():
 	
 	# Add enemy to the scene (WaveManager's parent is the level)
 	get_parent().add_child(enemy)
+	if spawn_point.has_method("reserve_for_enemy"):
+		spawn_point.reserve_for_enemy(enemy)
 	enemies_remaining -= 1
 
 func _start_egg_wave():
@@ -308,6 +336,14 @@ func _start_egg_wave():
 
 func wave_finished():
 	wave_in_progress = false
+	if is_survival_wave and not _player_died_during_wave:
+		if GameManager and GameManager.player_nodes.size() > 0:
+			for player in GameManager.player_nodes:
+				if player and is_instance_valid(player) and player.is_alive:
+					ScoreManager.add_score(player.player_index, SURVIVAL_BONUS_POINTS)
+		else:
+			ScoreManager.add_score(1, SURVIVAL_BONUS_POINTS)
+		emit_signal("survival_bonus_awarded", SURVIVAL_BONUS_POINTS)
 	emit_signal("wave_completed", current_wave)
 	SoundManager.play_sfx("fb06_wave_complete")
 

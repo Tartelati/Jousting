@@ -3,6 +3,8 @@ extends Marker2D
 
 # Flag to indicate if the player is currently inside the detection zone.
 var is_player_nearby: bool = false
+# Enemy currently playing its spawn animation at this point (blocks overlapping spawns).
+var _spawning_enemy: Node = null
 
 # Reference to the detection zone Area2D. 
 # Assumes the Area2D is the FIRST child of this Marker2D.
@@ -60,6 +62,33 @@ func _check_remaining_overlap(exited_body: Node2D):
 		is_player_nearby = false
 		# GameLog.debug("SpawnPoint %s unblocked by player body exiting." % name) # Optional debug
 
+func reserve_for_enemy(enemy: Node) -> void:
+	if enemy == null or not is_instance_valid(enemy):
+		return
+	_spawning_enemy = enemy
+	if enemy.has_signal("spawn_animation_finished"):
+		var on_done := _release_spawning_enemy.bind(enemy)
+		if not enemy.is_connected("spawn_animation_finished", on_done):
+			enemy.connect("spawn_animation_finished", on_done, CONNECT_ONE_SHOT)
+	var on_exit := _release_spawning_enemy.bind(enemy)
+	if not enemy.is_connected("tree_exited", on_exit):
+		enemy.connect("tree_exited", on_exit, CONNECT_ONE_SHOT)
+
+func _release_spawning_enemy(enemy: Node) -> void:
+	if _spawning_enemy == enemy:
+		_spawning_enemy = null
+
+func is_enemy_spawning() -> bool:
+	if _spawning_enemy == null:
+		return false
+	if not is_instance_valid(_spawning_enemy) or not _spawning_enemy.is_inside_tree():
+		_spawning_enemy = null
+		return false
+	if "is_spawning" in _spawning_enemy and not _spawning_enemy.is_spawning:
+		_spawning_enemy = null
+		return false
+	return true
+
 # Helper function for the WaveManager
 func can_spawn() -> bool:
-	return not is_player_nearby
+	return not is_player_nearby and not is_enemy_spawning()
