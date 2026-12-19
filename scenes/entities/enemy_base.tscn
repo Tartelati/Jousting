@@ -344,5 +344,4 @@ shape = SubResource("RectangleShape2D_34mgb")
 debug_color = Color(0, 0.539836, 0.959078, 0.42)
 
 [connection signal="area_entered" from="CombatArea" to="." method="_on_combat_area_area_entered"]
-[connection signal="body_entered" from="EggArea" to="." method="_on_egg_area_body_entered"]
 [connection signal="area_entered" from="VulnerableArea" to="." method="_on_vulnerable_area_area_entered"]

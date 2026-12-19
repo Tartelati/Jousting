@@ -12,7 +12,7 @@ func _ready():
 
 # Override the flying process for this specific enemy type
 func process_flying(delta):
-	enemy_animation.play("fly")
+	_play_animation("fly")
 	screen_wrapping()
 	
 	# Hunter actively seeks the player
@@ -38,7 +38,7 @@ func process_flying(delta):
 			direction = -1
 		elif target.position.x > position.x + 20:
 			direction = 1
-			enemy_animation.flip_h = (direction < 0)
+		enemy_animation.flip_h = (direction < 0)
 	else:
 		# Random flapping if no target
 		if randf() < 0.03:

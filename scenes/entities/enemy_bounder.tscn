@@ -1,4 +1,4 @@
-[gd_scene load_steps=42 format=3 uid="uid://cp3vxlueumaep"]
+[gd_scene load_steps=44 format=3 uid="uid://cp3vxlueumaep"]
 
 [ext_resource type="Script" uid="uid://boud7skxqmx1f" path="res://scripts/entities/enemy_bounder.gd" id="1_66jom"]
 [ext_resource type="Texture2D" uid="uid://75doebxc70lg" path="res://assets/sprites/enemy_base-placeholder.png" id="2_66jom"]
@@ -17,6 +17,12 @@ height = 64.0
 
 [sub_resource type="CapsuleShape2D" id="CapsuleShape2D_0gr2f"]
 height = 22.0
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_vuln"]
+size = Vector2(30.25, 15.5)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_stomp"]
+size = Vector2(26, 10)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_ygkwm"]
 atlas = ExtResource("4_jblgg")
@@ -263,7 +269,7 @@ texture = ExtResource("2_66jom")
 position = Vector2(4, 6)
 shape = SubResource("CircleShape2D_ltmif")
 
-[node name="CombatArea" type="Area2D" parent="."]
+[node name="CombatArea" type="Area2D" parent="." groups=["enemy_combat_areas"]]
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="CombatArea"]
 position = Vector2(4, 5)
@@ -289,3 +295,20 @@ texture = ExtResource("3_1cvw5")
 [node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
 sprite_frames = SubResource("SpriteFrames_pjjxt")
 animation = &"spawn"
+
+[node name="VulnerableArea" type="Area2D" parent="." groups=["enemy_vulnerable_areas"]]
+collision_layer = 64
+collision_mask = 32
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="VulnerableArea"]
+position = Vector2(-1, -14)
+shape = SubResource("RectangleShape2D_vuln")
+
+[node name="StompArea" type="Area2D" parent="." groups=["enemy_stomp_areas"]]
+collision_layer = 32
+collision_mask = 64
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StompArea"]
+position = Vector2(-2, 13)
+shape = SubResource("RectangleShape2D_stomp")
+debug_color = Color(0, 0.539836, 0.959078, 0.42)

@@ -14,7 +14,7 @@ func _ready():
 
 # Override the flying process for this specific enemy type
 func process_flying(delta):
-	enemy_animation.play("fly")
+	_play_animation("fly")
 	# Hunter actively seeks the player
 	# Find target if none
 	if target == null:
@@ -55,10 +55,6 @@ func process_flying(delta):
 	velocity.x = direction * move_speed
 	
 	# Screen wrapping
-	var viewport_size = get_viewport_rect().size
-	if position.x < 0:
-		position.x = viewport_size.x
-	elif position.x > viewport_size.x:
-		position.x = 0
+	screen_wrapping()
 	
 	move_and_slide()
