@@ -280,12 +280,6 @@ debug_color = Color(0.83233, 0.176248, 0.849744, 0.42)
 wait_time = 5.0
 one_shot = true
 
-[node name="FlapSound" type="AudioStreamPlayer2D" parent="."]
-
-[node name="CollisionSound" type="AudioStreamPlayer2D" parent="."]
-
-[node name="DeathSound" type="AudioStreamPlayer2D" parent="."]
-
 [node name="EggArea" type="Area2D" parent="."]
 collision_layer = 16
 

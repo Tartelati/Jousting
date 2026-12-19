@@ -5,17 +5,14 @@ const MAIN_MENU_SCENE_PATH = "res://scenes/ui/main_menu.tscn"
 const INTRO_DELAY: float = 5.0 # Seconds to wait after sound starts
 
 @onready var animation_player: AnimationPlayer = %AnimationPlayer
-@onready var spray_sound: AudioStreamPlayer = %SpraySound
 @onready var black_background: ColorRect = %BlackBackground # Ensure this line remains commented out if unused
 
 var _is_skipping: bool = false # Flag to prevent double transition
 
 func _ready():
-	# Play the sound immediately
-	if spray_sound:
-		spray_sound.play()
-	else:
-		printerr("OpeningCinematic: SpraySound node not found!")
+	# Play the opening spray-can sound immediately (Normal or Mouth pack).
+	SoundManager.play_sfx("cin01_spray_shake")
+	SoundManager.play_sfx("cin02_spray_hiss")
 
 	# Wait for the specified delay
 	await get_tree().create_timer(INTRO_DELAY).timeout
@@ -53,10 +50,10 @@ func _skip_cinematic():
 	if _is_skipping: # Prevent multiple calls
 		return
 	_is_skipping = true
-	
+	SoundManager.play_sfx("cin06_skip_blip")
+
 	# Stop sound and animation
-	if spray_sound:
-		spray_sound.stop()
+	_stop_cinematic_sfx()
 	if animation_player:
 		animation_player.stop() # Stop playback
 		# Optional: Reset animation if needed animation_player.seek(0, true) 
@@ -69,7 +66,13 @@ func _on_animation_finished(anim_name: StringName):
 	if anim_name == "intro" and not _is_skipping:
 		_go_to_main_menu()
 
+func _stop_cinematic_sfx() -> void:
+	SoundManager.stop_sfx("cin01_spray_shake")
+	SoundManager.stop_sfx("cin02_spray_hiss")
+
 func _go_to_main_menu():
+	_stop_cinematic_sfx()
+	SoundManager.play_sfx("cin07_scene_whoosh")
 	# Ensure we only transition once
 	if get_tree().current_scene.scene_file_path == scene_file_path: 
 		GameLog.info("Transitioning to Main Menu...")

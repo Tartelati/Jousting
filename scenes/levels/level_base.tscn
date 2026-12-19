@@ -10,6 +10,7 @@
 [ext_resource type="Script" uid="uid://b5bfsp64ay6fh" path="res://scripts/entities/lava.gd" id="7_40ga3"]
 [ext_resource type="Texture2D" uid="uid://b6tasxl4hy3fi" path="res://assets/sprites/burnable_bridge.png" id="8_bbft6"]
 [ext_resource type="Texture2D" uid="uid://bd1d55gbc8bun" path="res://assets/sprites/lava.png" id="8_ynct0"]
+[ext_resource type="Script" uid="uid://cqrvwninj2ve7" path="res://scripts/entities/burnable_bridge.gd" id="9_p7rbk"]
 [ext_resource type="Script" uid="uid://ciopo0w5fybtt" path="res://scripts/entities/spawn_point.gd" id="10_morta"]
 [ext_resource type="Material" uid="uid://cdomyirewc03x" path="res://assets/shaders/lava_wave_material.tres" id="11_morta"]
 [ext_resource type="Script" uid="uid://cb8uooe1yjyuj" path="res://scripts/managers/wave_manager.gd" id="12_imdmy"]
@@ -183,6 +184,7 @@ shape = SubResource("RectangleShape2D_imdmy")
 [node name="BurnableBridge" type="StaticBody2D" parent="Platforms" unique_id=435019693 groups=["Platform"]]
 collision_layer = 2
 collision_mask = 13
+script = ExtResource("9_p7rbk")
 
 [node name="Sprite2D" type="Sprite2D" parent="Platforms/BurnableBridge" unique_id=1199356612]
 texture_filter = 1

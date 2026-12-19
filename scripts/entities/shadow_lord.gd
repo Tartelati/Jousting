@@ -3,6 +3,7 @@ extends "res://scripts/entities/enemy_base.gd"
 var target = null
 
 func _ready():
+	enemy_kind = "shadow_lord"
 	super._ready()
 	points_value = 200
 	move_speed = 130
@@ -30,6 +31,7 @@ func process_flying(delta):
 		if position.y > target.position.y + 50:
 			if randf() < 0.1:  # 10% chance per frame to flap
 				velocity.y = flap_force
+				SoundManager.play_sfx(_flap_sfx_key())
 		
 		# Move toward player
 		if target.position.x < position.x - 20:
@@ -42,6 +44,7 @@ func process_flying(delta):
 		# Random flapping if no target
 		if randf() < 0.03:
 			velocity.y = flap_force
+			SoundManager.play_sfx(_flap_sfx_key())
 		
 		# Random direction changes
 		if randf() < 0.01:

@@ -19,6 +19,7 @@ var rescue_fly_time : float = 0.0
 
 func _ready():
 	is_invincible = true
+	SoundManager.play_sfx("eg11_rescue_bird_flyby")
 	animation.play("default")
 	animation.flip_h = (direction < 0) # Face the right way at spawn
 
@@ -40,5 +41,6 @@ func _physics_process(delta):
 	# Check for collision with the target enemy
 	if abs(global_position.x - target_enemy.global_position.x) < 10:
 		# Rescue event: reset enemy to flying
+		SoundManager.play_sfx("eg12_rescue_success")
 		target_enemy.rescue_from_hatching()
 		queue_free()

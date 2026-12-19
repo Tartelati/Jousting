@@ -7,7 +7,6 @@
 [ext_resource type="Texture2D" uid="uid://b4bsm1m7h8f5n" path="res://assets/sprites/Joust_title_final.png" id="5_img4"]
 [ext_resource type="Texture2D" uid="uid://qi8wfwwo5pgc" path="res://assets/sprites/O.png" id="5_rc1ni"]
 [ext_resource type="Texture2D" uid="uid://cota4dpsq8chm" path="res://assets/sprites/U.png" id="6_38abu"]
-[ext_resource type="AudioStream" uid="uid://265yl8imixyw" path="res://assets/sounds/sfx/spray-can-shaking-and-spraying-66933.ogg" id="6_sfx"]
 [ext_resource type="Texture2D" uid="uid://dt7jymimgq1hy" path="res://assets/sprites/S.png" id="7_x10to"]
 [ext_resource type="Texture2D" uid="uid://cnhk60i12kh2j" path="res://assets/sprites/T.png" id="8_ceihl"]
 
@@ -580,6 +579,3 @@ unique_name_in_owner = true
 libraries/ = SubResource("AnimationLibrary_n3xtk")
 autoplay = &"intro"
 
-[node name="SpraySound" type="AudioStreamPlayer" parent="." unique_id=1246973243]
-unique_name_in_owner = true
-stream = ExtResource("6_sfx")

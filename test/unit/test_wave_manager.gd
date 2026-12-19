@@ -23,10 +23,30 @@ class MockSpawnPoint:
 		return available
 
 
-# Neutral subclass of the SpawnManager autoload. start_wave() feeds the
-# real autoload's queue, which recurses forever with no spawn points
-# available in a test tree (issue #10) — so we swap the autoload's script
-# with this inert version for the duration of the test.
+# Stub of the BurnableBridge script: records which transition the WaveManager
+# asked for, so tests can assert the *decisions* without running the burn.
+class FakeBridge:
+	extends StaticBody2D
+
+	var calls: Array[String] = []
+	var present := true
+
+	func is_present() -> bool:
+		return present
+
+	func start_burn() -> void:
+		calls.append("start_burn")
+		present = false
+
+	func hide_instant() -> void:
+		calls.append("hide_instant")
+		present = false
+
+	func restore() -> void:
+		calls.append("restore")
+		present = true
+
+
 class NeutralSpawner:
 	extends SpawnManagerScript
 
@@ -65,6 +85,12 @@ func _build_platforms(parent: Node) -> void:
 	platforms.add_child(_make_platform("platform4", "SpawnPoint3"))
 
 
+
+func _add_fake_bridge() -> FakeBridge:
+	var bridge := FakeBridge.new()
+	bridge.name = "BurnableBridge"
+	level.get_node("Platforms").add_child(bridge)
+	return bridge
 func _make_platform(pname: String, spawn_name: String) -> StaticBody2D:
 	var p := StaticBody2D.new()
 	p.name = pname
@@ -145,6 +171,50 @@ func test_reset_wave_reenables_platforms():
 	assert_true(p1.visible, "reset wave restores platform1 visibility")
 	assert_false((p1.get_node("Collision") as CollisionShape2D).disabled, "reset wave restores platform1 collision")
 
+
+
+# ---------------- BurnableBridge wave logic ----------------
+
+func test_bridge_present_before_wave3():
+	var bridge := _add_fake_bridge()
+	wave_mgr.start_wave(1)
+	assert_true(bridge.present, "bridge present on wave 1")
+	wave_mgr.start_wave(2)
+	assert_true(bridge.present, "bridge present on wave 2")
+	assert_eq(bridge.calls, [], "no transition asked before wave 3")
+
+
+func test_bridge_burns_at_wave3():
+	var bridge := _add_fake_bridge()
+	wave_mgr.start_wave(3)
+	assert_eq(bridge.calls, ["start_burn"], "wave 3 starts the burn set-piece")
+	assert_false(bridge.present, "bridge gone after the wave-3 burn")
+
+
+func test_bridge_stays_burnt_after_wave3_without_extra_calls():
+	var bridge := _add_fake_bridge()
+	wave_mgr.start_wave(3)
+	wave_mgr.start_wave(4)
+	assert_eq(bridge.calls, ["start_burn"], "no re-trigger while already gone")
+	assert_false(bridge.present)
+
+
+func test_bridge_restored_on_bonus_wave():
+	var bridge := _add_fake_bridge()
+	wave_mgr.start_wave(3)
+	wave_mgr.start_wave(5)  # bonus wave resets platforms
+	assert_eq(bridge.calls, ["start_burn", "restore"], "bonus wave restores the bridge")
+	assert_true(bridge.present)
+
+
+func test_bridge_hidden_instantly_after_bonus_wave():
+	var bridge := _add_fake_bridge()
+	wave_mgr.start_wave(3)
+	wave_mgr.start_wave(5)
+	bridge.calls.clear()
+	wave_mgr.start_wave(6)
+	assert_eq(bridge.calls, ["hide_instant"], "post-bonus removal is instant, no re-burn")
+	assert_false(bridge.present)
 
 # ---------------- Enemy spawning ----------------
 

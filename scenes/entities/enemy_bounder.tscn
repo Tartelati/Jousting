@@ -273,12 +273,6 @@ shape = SubResource("CapsuleShape2D_qag7e")
 wait_time = 5.0
 one_shot = true
 
-[node name="FlapSound" type="AudioStreamPlayer2D" parent="."]
-
-[node name="CollisionSound" type="AudioStreamPlayer2D" parent="."]
-
-[node name="DeathSound" type="AudioStreamPlayer2D" parent="."]
-
 [node name="EggArea" type="Area2D" parent="."]
 collision_layer = 16
 

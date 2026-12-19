@@ -45,7 +45,7 @@ enabled=PackedStringArray("res://addons/multiplayer_input/plugin.cfg", "res://ad
 
 [game]
 
-debug_mode=false
+debug_mode=true
 
 [global_group]
 

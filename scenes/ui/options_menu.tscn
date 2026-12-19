@@ -59,6 +59,20 @@ text = "SFX Volume"
 [node name="SFXVolumeSlider" type="HSlider" parent="Panel/VBoxContainer"]
 layout_mode = 2
 
+[node name="SFXPackLabel" type="Label" parent="Panel/VBoxContainer"]
+layout_mode = 2
+text = "Sound Effects Style"
+
+[node name="SFXPackOption" type="OptionButton" parent="Panel/VBoxContainer"]
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="SFXPackStatus" type="Label" parent="Panel/VBoxContainer"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+horizontal_alignment = 1
+autowrap_mode = 2
+
 [node name="BackButton" type="Button" parent="Panel/VBoxContainer"]
 layout_mode = 2
 size_flags_horizontal = 4

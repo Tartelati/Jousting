@@ -108,6 +108,7 @@ func _process(_delta):
 					GameLog.debug("[DEBUG] GameManager: Device-specific action '%s' confirmed for controller %d" % [device_action_name, controller_id])
 
 func show_main_menu():
+	SoundManager.stop_all_loops()
 	# Clear any existing UI
 	if active_ui != null:
 		active_ui.queue_free()
@@ -136,6 +137,7 @@ func show_main_menu():
 	current_state = GameState.MAIN_MENU
 
 func start_game():
+	SoundManager.stop_all_loops()
 	# Initiate the scene change to the main gameplay scene.
 	# The main_game scene's script will call back to setup_new_gameplay_scene once it's ready.
 	var error = get_tree().change_scene_to_packed(main_game_scene)
@@ -258,6 +260,7 @@ func spawn_single_player_with_device(player_index: int, device_id: int, position
 	if hud_instance:
 		hud_instance.show_player_hud(player_index)
 	
+	SoundManager.play_sfx("ui17_player_joined")
 	GameLog.debug("[DEBUG] GameManager: Spawned Player%d at %s with device %d (controller-initiated)" % [player_index, spawn_position, device_id])
 
 func setup_new_gameplay_scene(player_index: int, main_game_node):
@@ -329,6 +332,7 @@ func setup_new_gameplay_scene(player_index: int, main_game_node):
 
 func pause_game():
 	if current_state == GameState.PLAYING:
+		SoundManager.play_sfx("ui08_pause_open")
 		get_tree().paused = true
 		current_state = GameState.PAUSED
 		
@@ -358,15 +362,17 @@ func resume_game():
 		
 		get_tree().paused = false
 		current_state = GameState.PLAYING
+		SoundManager.play_sfx("ui09_pause_close")
 
 func game_over():
 	current_state = GameState.GAME_OVER
 	
-	# Stop background music
+	# Stop gameplay audio and background music
+	SoundManager.stop_all_loops()
 	SoundManager.stop_music() # Use autoload directly
 	
 	# Play game over sound
-	SoundManager.play_sfx("game_over") # Use autoload directly
+	SoundManager.play_sfx("ui11_game_over") # Use autoload directly
 	
 	# Show game over screen - Add it to the UI container of the current scene
 	var ui_container = get_tree().current_scene.get_node_or_null("%UI")

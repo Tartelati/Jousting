@@ -4,6 +4,7 @@ var target = null
 
 
 func _ready():
+	enemy_kind = "hunter"
 	super._ready()
 	points_value = 200
 	move_speed = 100
@@ -30,6 +31,7 @@ func process_flying(delta):
 		if position.y > target.position.y + 50:
 			if randf() < 0.1:  # 10% chance per frame to flap
 				velocity.y = flap_force
+				SoundManager.play_sfx(_flap_sfx_key())
 		
 		# Move toward player
 		if target.position.x < position.x - 20:
@@ -41,6 +43,7 @@ func process_flying(delta):
 		# Random flapping if no target
 		if randf() < 0.03:
 			velocity.y = flap_force
+			SoundManager.play_sfx(_flap_sfx_key())
 		# Random direction changes
 		if randf() < 0.01:
 			direction *= -1
@@ -53,6 +56,8 @@ func process_flying(delta):
 	if current_state == State.FLYING and is_on_floor():
 		current_state = State.WALKING
 		walk_time = 0
+		_footstep_timer = 0.0
+		SoundManager.play_sfx("en25_enemy_landing")
 
 	
 	move_and_slide()

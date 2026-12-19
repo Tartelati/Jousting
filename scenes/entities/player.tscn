@@ -1,10 +1,7 @@
-[gd_scene load_steps=91 format=3 uid="uid://b72cmuhsp6dty"]
+[gd_scene load_steps=88 format=3 uid="uid://b72cmuhsp6dty"]
 
 [ext_resource type="Script" uid="uid://cbusgpsbm2fr1" path="res://scripts/entities/player.gd" id="1_5u6hq"]
 [ext_resource type="Texture2D" uid="uid://cnoa4wpcsl3u2" path="res://assets/sprites/player1.png" id="2_5u6hq"]
-[ext_resource type="AudioStream" uid="uid://bue6cgvu2wq0d" path="res://assets/sounds/sfx/flapsound.wav" id="3_5u6hq"]
-[ext_resource type="AudioStream" uid="uid://ctmd2on11oc70" path="res://assets/sounds/sfx/collision_sound.wav" id="4_d4qa6"]
-[ext_resource type="AudioStream" uid="uid://bfqp85rr2ou5m" path="res://assets/sounds/sfx/death_sound.wav" id="5_ss7kx"]
 [ext_resource type="Texture2D" uid="uid://cumyli7p4uvmu" path="res://assets/sprites/player1_brake_final.png" id="6_c5rqy"]
 [ext_resource type="Texture2D" uid="uid://c4o2uo8mdy5fb" path="res://assets/sprites/P1_walking-Sheet.png" id="7_c5rqy"]
 [ext_resource type="Texture2D" uid="uid://bfg6gcxiol0pd" path="res://assets/sprites/flap2.png" id="8_c5rqy"]
@@ -622,15 +619,6 @@ collision_mask = 5
 position = Vector2(3.25, 5)
 shape = SubResource("RectangleShape2D_5u6hq")
 debug_color = Color(0.70389, 0.380383, 0.792011, 0.42)
-
-[node name="FlapSound" type="AudioStreamPlayer2D" parent="."]
-stream = ExtResource("3_5u6hq")
-
-[node name="CollisionSound" type="AudioStreamPlayer2D" parent="."]
-stream = ExtResource("4_d4qa6")
-
-[node name="DeathSound" type="AudioStreamPlayer2D" parent="."]
-stream = ExtResource("5_ss7kx")
 
 [node name="CollectionArea" type="Area2D" parent="." groups=["player_collectors"]]
 collision_layer = 17

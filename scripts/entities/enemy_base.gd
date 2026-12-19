@@ -39,6 +39,8 @@ var is_invincible := false
 var previous_state = null
 var direction = 1
 var walk_time = 0.0
+var enemy_kind := "basic" # "basic", "hunter" or "shadow_lord"
+var _footstep_timer := 0.0
 
 # The hatching/waving frames come from a 32px-tall sheet, so their content
 # sits higher than the walk/spawn frames (61px). Nudge those animations down
@@ -52,6 +54,50 @@ func _play_animation(anim_name: String) -> void:
 		return
 	enemy_animation.position.y = HATCH_ANIM_OFFSET_Y if (anim_name == "hatching" or anim_name == "waving") else 0.0
 	enemy_animation.play(anim_name)
+
+func _flap_sfx_key() -> String:
+	if enemy_kind == "hunter":
+		return "en03_hunter_flap"
+	if enemy_kind == "shadow_lord":
+		return "en04_shadowlord_flap"
+	return "en02_basic_flap"
+
+func _footstep_sfx_key() -> String:
+	if enemy_kind == "hunter":
+		return "en09_hunter_footstep"
+	if enemy_kind == "shadow_lord":
+		return "en10_shadowlord_footstep"
+	return "en08_basic_footstep"
+
+func _defeat_sfx_key() -> String:
+	if enemy_kind == "hunter":
+		return "en14_hunter_defeat"
+	if enemy_kind == "shadow_lord":
+		return "en15_shadowlord_defeat"
+	return "en13_basic_defeat"
+
+func _hatch_loop_key() -> String:
+	return "enemy_hatch_%d" % get_instance_id()
+
+func _fly_loop_key() -> String:
+	return "enemy_fly_%d" % get_instance_id()
+
+func _fly_loop_sfx_key() -> String:
+	if enemy_kind == "hunter":
+		return "en06_hunter_fly_loop"
+	if enemy_kind == "shadow_lord":
+		return "en07_shadowlord_fly_loop"
+	return "en05_basic_fly_loop"
+
+func _update_flying_loop() -> void:
+	if current_state == State.FLYING and not is_spawning and current_state != State.DEAD:
+		SoundManager.play_loop(_fly_loop_key(), _fly_loop_sfx_key())
+	else:
+		SoundManager.stop_loop(_fly_loop_key())
+
+func _exit_tree() -> void:
+	SoundManager.stop_loop(_hatch_loop_key())
+	SoundManager.stop_loop(_fly_loop_key())
 
 # NEW: Egg state variables
 var egg_has_touched_ground := false  # Track if egg has hit ground (for bonus)
@@ -71,6 +117,15 @@ var is_spawning := true
 
 func _ready():
 	add_to_group("enemies")
+	# Keep vocal/flap identity in sync with the scene even where a scene
+	# currently reuses another enemy script.
+	if scene_file_path.ends_with("shadowlord.tscn"):
+		enemy_kind = "shadow_lord"
+	elif scene_file_path.ends_with("enemy_hunter.tscn"):
+		enemy_kind = "hunter"
+	elif scene_file_path.ends_with("enemy_bounder.tscn"):
+		enemy_kind = "basic"
+	SoundManager.play_sfx("en01_enemy_spawn")
 	
 	# Create and configure the ground check raycast once
 	ground_raycast = RayCast2D.new()
@@ -116,6 +171,7 @@ func _on_enemy_animation_finished():
 		if current_state == State.FLYING or current_state == State.WALKING:
 			current_state = State.WALKING
 	if enemy_animation.animation == "hatching":
+		SoundManager.play_sfx("en21_enemy_waving_call")
 		_play_animation("waving") # Play waving animation after hatching
 
 func _physics_process(delta):
@@ -129,7 +185,9 @@ func _physics_process(delta):
 	if is_spawning:
 		velocity = Vector2.ZERO
 		return
-	
+
+	_update_flying_loop()
+
 	match current_state:
 		State.FLYING:
 			process_flying(delta)
@@ -166,6 +224,7 @@ func _physics_process(delta):
 	
 	if global_position.y > death_y_threshold and current_state != State.DEAD:
 		GameLog.debug("Enemy %s fell off screen. Removing." % name) # Optional debug
+		SoundManager.play_sfx("en19_enemy_despawn")
 		queue_free() # Remove the enemy
 
 
@@ -195,6 +254,7 @@ func process_flying(delta):
 	# Random flapping
 	if randf() < random_flap_chance:
 		velocity.y = flap_force
+		SoundManager.play_sfx(_flap_sfx_key())
 
 	# Horizontal movement
 	velocity.x = direction * move_speed
@@ -213,6 +273,8 @@ func process_flying(delta):
 	if is_on_floor() and abs(velocity.y) < 1.0 and current_state == State.FLYING:
 		current_state = State.WALKING
 		walk_time = 0
+		_footstep_timer = 0.0
+		SoundManager.play_sfx("en25_enemy_landing")
 		if enemy_animation:
 			_play_animation("walk")
 
@@ -221,6 +283,10 @@ func process_walking(delta):
 	_play_animation("walk")
 	# Walking behavior
 	walk_time += delta
+	_footstep_timer -= delta
+	if _footstep_timer <= 0.0:
+		_footstep_timer = 0.36
+		SoundManager.play_sfx(_footstep_sfx_key())
 
 	# Apply gravity to keep on ground
 	velocity.y = 5  # Small downward force to stay on platform
@@ -238,6 +304,7 @@ func process_walking(delta):
 	if walk_time > max_walk_time || randf() < random_fly_chance_walking:
 		current_state = State.FLYING
 		velocity.y = flap_force  # Initial flap to get airborne
+		SoundManager.play_sfx("en11_enemy_takeoff")
 		# Update animation to flying (would use proper animation in full implementation)
 		if enemy_animation:
 			_play_animation("fly")
@@ -278,6 +345,10 @@ func _on_combat_area_area_entered(area):
 		if "current_state" in other_enemy and (other_enemy.current_state == State.EGG or other_enemy.current_state == State.HATCHING or other_enemy.current_state == State.DEAD):
 			return # Don't collide with eggs/hatching/dead enemies
 			
+		# Play the collision sound once (only the lower instance id speaks).
+		if get_instance_id() < other_enemy.get_instance_id():
+			SoundManager.play_sfx("en17_enemy_collision")
+
 		# If both enemies are walking, just change directions
 		if current_state == State.WALKING and "current_state" in other_enemy and other_enemy.current_state == State.WALKING:
 			direction *= -1
@@ -306,6 +377,12 @@ func process_egg(delta):
 		
 		# Check if we should bounce
 		if abs(velocity.y) > egg_min_bounce_velocity and egg_bounce_count < 5:  # Limit bounces
+			var bounce_key := "eg02_egg_bounce_soft"
+			if egg_bounce_count >= 3:
+				bounce_key = "eg04_egg_bounce_hard"
+			elif egg_bounce_count >= 1:
+				bounce_key = "eg03_egg_bounce_medium"
+			SoundManager.play_sfx(bounce_key)
 			# Apply bounce
 			velocity.y = -velocity.y * egg_bounce_damping
 			velocity.x *= egg_horizontal_damping  # Reduce horizontal velocity on bounce
@@ -317,6 +394,7 @@ func process_egg(delta):
 			if egg_is_bouncing:
 				egg_is_bouncing = false
 				velocity = Vector2.ZERO
+				SoundManager.play_sfx("eg05_egg_settle")
 				GameLog.debug("[DEBUG] Egg %s settled after %d bounces" % [name, egg_bounce_count])
 			
 			# NEW: Always try to start hatching timer when settled (with debug)
@@ -324,6 +402,7 @@ func process_egg(delta):
 				if hatch_timer.is_stopped():
 					current_state = State.HATCHING
 					hatch_timer.start()
+					SoundManager.play_loop(_hatch_loop_key(), "eg06_egg_hatch_timer")
 					GameLog.debug("[DEBUG] Egg %s started hatching timer (%.1fs)" % [name, hatch_timer.wait_time])
 				else:
 					GameLog.debug("[DEBUG] Egg %s hatch timer already running (%.1fs remaining)" % [name, hatch_timer.time_left])
@@ -355,6 +434,9 @@ func defeat(player_index: int, award_score := true, player_velocity: Vector2 = V
 
 	current_state = State.EGG
 	is_spawning = false # Ensure we are not in spawning state
+	SoundManager.play_sfx(_defeat_sfx_key())
+	SoundManager.play_sfx("en16_enemy_to_egg")
+	SoundManager.stop_loop(_hatch_loop_key())
 	
 	# NEW: Initialize egg physics state
 	egg_has_touched_ground = false
@@ -442,12 +524,11 @@ func collect_egg(player_index):
 	if egg_area:
 		egg_area.set_deferred("monitoring", false)
 		
-	# Play collection sound if available
-	if has_node("CollectionSound"):
-		$CollectionSound.play()
-		# Wait for sound to finish before removing
-		await $CollectionSound.finished
-	   
+	# Play collection sound through the central manager so it keeps playing
+	# after this node is removed.
+	SoundManager.stop_loop(_hatch_loop_key())
+	SoundManager.play_sfx("eg08_egg_collect")
+
 	queue_free()
 
 func _on_vulnerable_area_area_entered(area):
@@ -474,6 +555,8 @@ func _on_hatch_timer_timeout():
 	if current_state != State.HATCHING: 
 		GameLog.warn("[WARNING] Hatch timer fired but egg %s is not in HATCHING state!" % name)
 		return # Only hatch if in hatching state
+	SoundManager.stop_loop(_hatch_loop_key())
+	SoundManager.play_sfx("eg07_egg_hatch_burst")
 
 	if enemy_animation:
 		if egg_sprite:
@@ -523,6 +606,8 @@ func spawn_rescue_bird():
 func rescue_from_hatching():
 	if current_state == State.HATCHING:
 		current_state = State.FLYING
+		SoundManager.stop_loop(_hatch_loop_key())
+		SoundManager.play_sfx("en22_enemy_rescued")
 		_play_animation("fly") # Switch back to flying animation
 
 		if enemy_animation: enemy_animation.visible = true

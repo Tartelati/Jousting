@@ -70,6 +70,7 @@ func start_wave(wave_number = -1):
 	
 	# --- Platform Management FIRST ---
 	_update_platform_states(current_wave)
+	_update_bridge_state(current_wave)
 	# -------------------------
 	
 	# --- Check for Egg Wave ---
@@ -77,6 +78,7 @@ func start_wave(wave_number = -1):
 		is_egg_wave = true
 		_start_egg_wave()
 		emit_signal("wave_started", current_wave)
+		SoundManager.play_sfx("fb07_egg_wave_start")
 		return
 	# --------------------------
 	
@@ -105,6 +107,7 @@ func start_wave(wave_number = -1):
 		if not wave_in_progress:
 			wave_in_progress = true
 			emit_signal("wave_started", current_wave)
+			SoundManager.play_sfx("fb05_wave_start")
 		SpawnManager.queue_spawn_batch(spawn_list)
 	else:
 		printerr("WaveManager: SpawnManager autoload not found!")
@@ -135,6 +138,10 @@ func _update_platform_states(wave_num):
 			
 		# Assuming platform structure is StaticBody2D -> Sprite2D, CollisionPolygon2D/CollisionShape2D
 		if not p is StaticBody2D:
+			continue
+		# BurnableBridge animates its own disappear (burn at wave 3, hidden on
+		# non-bonus waves) — never toggle it through the generic platform loop.
+		if p.name == "BurnableBridge":
 			continue
 
 		# Find Sprite and Collision nodes more robustly
@@ -174,6 +181,7 @@ func _update_platform_states(wave_num):
 		# Apply visibility to the StaticBody itself (or sprite if preferred )
 		if p.visible != target_enabled:
 			p.visible = target_enabled
+			SoundManager.play_sfx("env11_platform_reappear" if target_enabled else "env10_platform_vanish")
 			
 		# Apply collision state (disabled = true means NO collision)
 		if collision_shape_node.disabled == target_enabled:
@@ -207,6 +215,26 @@ func _update_platform_spawn_points(platform_node: StaticBody2D, enabled: bool):
 		else:
 			spawn_point.process_mode = Node.PROCESS_MODE_DISABLED
 			GameLog.debug("[DEBUG] Disabled spawn point: %s on platform: %s" % [spawn_point_name, platform_node.name])
+
+func _update_bridge_state(wave_num: int) -> void:
+	# BurnableBridge is present before wave 3 and only on bonus waves (every
+	# 5th). It burns (with animation) the first time it has to vanish — wave 3.
+	# Later removals after a bonus restore, and bonus-wave restores, are instant.
+	var parent_node = get_parent()
+	if not parent_node:
+		return
+	var bridge = parent_node.get_node_or_null("Platforms/BurnableBridge")
+	if bridge == null or not bridge.has_method("is_present"):
+		return
+	var present := wave_num < 3 or wave_num % 5 == 0
+	if present:
+		if not bridge.is_present() and bridge.has_method("restore"):
+			bridge.restore()
+	elif bridge.is_present():
+		if wave_num == 3 and bridge.has_method("start_burn"):
+			bridge.start_burn()
+		elif bridge.has_method("hide_instant"):
+			bridge.hide_instant()
 
 func spawn_enemy():
 	if enemies_remaining <= 0 or spawn_points.size() == 0:
@@ -261,6 +289,7 @@ func _start_egg_wave():
 	GameLog.debug("Starting Egg Wave: %d" % current_wave)
 	wave_in_progress = true
 	enemies_remaining = 0 # No enemies to spawn directly
+	SoundManager.play_sfx("eg01_egg_spawn")
 
 	var egg_spawns_node = get_parent().get_node_or_null("EggSpawnPoints")
 	if not egg_spawns_node:
@@ -300,7 +329,10 @@ func _start_egg_wave():
 func wave_finished():
 	wave_in_progress = false
 	emit_signal("wave_completed", current_wave)
-	
-	# Start next wave after a delay
-	await get_tree().create_timer(3.0).timeout
+	SoundManager.play_sfx("fb06_wave_complete")
+
+	# Start next wave after a delay (with countdown ticks)
+	for i in 3:
+		await get_tree().create_timer(1.0).timeout
+		SoundManager.play_sfx("fb08_next_wave_tick")
 	start_wave()

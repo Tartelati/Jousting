@@ -42,11 +42,6 @@ var current_speed_level : int = 0
 var device: int = -1 # Device ID: -1 for keyboard, 0+ for controllers
 
 # --- Node References (Update paths as needed in the editor) ---
-@onready var walking_audio = $WalkingAudioPlayer # Assumes AudioStreamPlayer node exists
-@onready var flying_audio = $FlyingAudioPlayer # Assumes AudioStreamPlayer node exists
-@onready var flap_sound = $FlapSound # Keep existing flap sound reference
-@onready var collision_sound = $CollisionSound # Keep existing collision sound reference
-@onready var death_sound = $DeathSound # Keep existing death sound reference
 @onready var combat_area: Area2D = $CombatArea # Keep existing combat area reference
 @onready var collection_area: Area2D = $CollectionArea # Keep existing collection area reference
 @onready var stomp_area: Area2D = $StompArea # Keep existing stomp area reference
@@ -151,13 +146,13 @@ func set_state(new_state: State):
 			animated_sprite.play("P%d_Fly" % player_index)
 			hold_change_timer = hold_change_interval # Reset hold timer
 		State.BRAKING:
-			# Keep walking audio playing during brake
+			SoundManager.stop_loop(_loop_key("player_walk"))
+			SoundManager.play_sfx("pl07_brake_start")
 			animated_sprite.play("P%d_Brake" % player_index)
 			hold_change_timer = hold_change_interval # Reset hold timer
 		State.DEFEATED:
 			stop_audio()
-			if death_sound:
-				death_sound.play()
+			SoundManager.play_sfx("pl23_player_death")
 			animated_sprite.play("P%d_defeated" % player_index)
 
 func get_input_actions():
@@ -376,7 +371,7 @@ func handle_flying_state(delta, direction_input, flap_input_just_pressed, flap_i
 	if flap_input_just_pressed:
 		# Apply vertical force
 		velocity.y = flap_force
-		if flap_sound: flap_sound.play()
+		SoundManager.play_sfx("pl12_flap_midair")
 
 		# --- Initial Speed Change on Flap Press ---
 		if direction_input != 0:
@@ -500,7 +495,7 @@ func handle_collisions():
 			velocity.y = side_collision_bounce_y
 			animated_sprite.flip_h = velocity.x < 0
 			current_speed_level = max(current_speed_level - 1, 0)
-			if collision_sound: collision_sound.play()
+			SoundManager.play_sfx("cb04_side_bounce_player")
 		   # Optionally, also affect the other player if you want
 			break
 
@@ -518,7 +513,7 @@ func handle_collisions():
 					var facing_direction = 1.0 if not animated_sprite.flip_h else -1.0
 					velocity.x = facing_direction * speed_values[current_speed_level]
 
-				if collision_sound: collision_sound.play()
+				SoundManager.play_sfx("pl17_wall_bump")
 				break # Handle only one wall collision per frame
 
 # --- Automatic State Transitions ---
@@ -528,6 +523,7 @@ func check_automatic_transitions():
 	# If we are flying and detect being on the floor, transition to walking.
 	if current_state == State.FLYING and is_on_floor():
 			# GameLog.debug("Landing detected: Transitioning to WALKING") # Debug print
+		SoundManager.play_sfx("pl16_landing")
 		transition_to_walking()
 
 # --- State Transition Functions ---
@@ -571,53 +567,66 @@ func transition_to_flying():
 	if previous_state == State.IDLE or previous_state == State.WALKING or previous_state == State.BRAKING:
 		velocity.y = flap_force
 		# Play flap sound here as well, since handle_flying_state might not run before landing check
-		if flap_sound: flap_sound.play()
+		SoundManager.play_sfx("pl11_flap_takeoff")
 
 
 # --- Audio Implementation ---
 
-func update_audio():
-	# Walking Audio
-	var walking_audio_should_play = (current_state == State.WALKING and current_speed_level > 0 and is_on_floor())
-	if walking_audio and walking_audio.is_valid(): # Check if node exists and is valid
-		if walking_audio_should_play:
-			if not walking_audio.playing:
-				walking_audio.play()
-			var target_pitch = 1.0 + (current_speed_level * 0.2) # Example pitch scaling
-			walking_audio.pitch_scale = target_pitch
-		else:
-			if walking_audio.playing:
-				walking_audio.stop()
+func _loop_key(loop_name: String) -> String:
+	return "%s_%d" % [loop_name, player_index]
 
-	# Flying Audio
-	var flying_audio_should_play = (current_state == State.FLYING)
-	if flying_audio and flying_audio.is_valid():
-		if flying_audio_should_play:
-			if not flying_audio.playing:
-				flying_audio.play()
-		else:
-			if flying_audio.playing:
-				flying_audio.stop()
+func update_audio():
+	# Walking loop: one recording per speed level.
+	var walk_loop := _loop_key("player_walk")
+	if current_state == State.WALKING and current_speed_level > 0 and is_on_floor():
+		var step_key := "pl03_footstep_1"
+		if current_speed_level == 2:
+			step_key = "pl04_footstep_2"
+		elif current_speed_level >= 3:
+			step_key = "pl05_footstep_3"
+		SoundManager.play_loop(walk_loop, step_key)
+	else:
+		SoundManager.stop_loop(walk_loop)
+
+	# Flying loop.
+	var fly_loop := _loop_key("player_fly")
+	if current_state == State.FLYING:
+		SoundManager.play_loop(fly_loop, "pl14_flying_loop")
+	else:
+		SoundManager.stop_loop(fly_loop)
+
+	# Brake / skid loop.
+	var brake_loop := _loop_key("player_brake")
+	if current_state == State.BRAKING:
+		SoundManager.play_loop(brake_loop, "pl08_brake_loop")
+	else:
+		SoundManager.stop_loop(brake_loop)
 
 func play_walking_audio():
-	if flying_audio and flying_audio.is_valid() and flying_audio.playing: flying_audio.stop()
+	SoundManager.stop_loop(_loop_key("player_fly"))
 	# Actual play handled by update_audio
 
 func play_flying_audio():
-	if walking_audio and walking_audio.is_valid() and walking_audio.playing: walking_audio.stop()
+	SoundManager.stop_loop(_loop_key("player_walk"))
 	# Actual play handled by update_audio
 
 func stop_audio():
-	if walking_audio and walking_audio.is_valid() and walking_audio.playing: walking_audio.stop()
-	if flying_audio and flying_audio.is_valid() and flying_audio.playing: flying_audio.stop()
+	SoundManager.stop_loop(_loop_key("player_walk"))
+	SoundManager.stop_loop(_loop_key("player_fly"))
+	SoundManager.stop_loop(_loop_key("player_brake"))
+
+func _exit_tree():
+	stop_audio()
 
 # --- Screen Wrapping ---
 func screen_wrapping():
 	var viewport_rect = get_viewport_rect().size
 	if global_position.x < -screen_wrap_buffer: # Check beyond buffer
 		global_position.x = viewport_rect.x + screen_wrap_buffer
+		SoundManager.play_sfx("pl19_screen_wrap")
 	elif global_position.x > viewport_rect.x + screen_wrap_buffer:
 		global_position.x = -screen_wrap_buffer
+		SoundManager.play_sfx("pl19_screen_wrap")
 
 
 # --- Combat / Interaction Logic ---
@@ -650,13 +659,14 @@ func _on_combat_area_area_entered(area):
 			if enemy.has_method("defeat"):
 				enemy.defeat(player_index, true, velocity)
 			velocity.y = joust_bounce_velocity # Bounce on successful stomp
-			if collision_sound: collision_sound.play()
+			SoundManager.play_sfx("cb01_joust_player_wins")
 
 		elif not player_above and relative_velocity_y < -collision_y_threshold:
 			# Enemy is on top and coming DOWN onto the player -> enemy wins.
 			# (If the player's stomp area actually touched the enemy first,
 			# the enemy is already an egg and this handler returned earlier.)
 			GameLog.debug("Player lost joust (enemy coming down)")
+			SoundManager.play_sfx("cb02_joust_enemy_wins")
 			die()
 
 		else:
@@ -683,7 +693,7 @@ func _on_combat_area_area_entered(area):
 			if enemy.has_method("handle_bounce"):
 				enemy.handle_bounce(-direction_to_enemy, side_collision_bounce_x, side_collision_bounce_y)
 
-			if collision_sound: collision_sound.play()
+			SoundManager.play_sfx("cb03_side_bounce_enemy")
 
 	# Player vs Platform Collision (Handled by handle_collisions using move_and_slide results)
 	# elif area.is_in_group("Platform"):
@@ -704,6 +714,7 @@ func _on_stomp_area_area_entered(area):
 
 		GameLog.debug("Player stomp successful (signal)")
 		velocity.y = joust_bounce_velocity # Apply bounce on successful stomp
+		SoundManager.play_sfx("cb01_joust_player_wins")
 		# Enemy handles its own defeat via its _on_vulnerable_area_area_entered signal
 
 	elif area.is_in_group("player_vulnerable_areas"):
@@ -714,6 +725,7 @@ func _on_stomp_area_area_entered(area):
 			return
 		GameLog.debug("[DEBUG] Player%d stomped Player%d (bounce)" % [player_index, other_player.player_index])
 		velocity.y = joust_bounce_velocity
+		SoundManager.play_sfx("cb05_pvp_stomp_kill")
 
 func _on_vulnerable_area_area_entered(area):
 	if not is_alive or is_invincible:
@@ -730,6 +742,7 @@ func _on_vulnerable_area_area_entered(area):
 			return
 
 		GameLog.debug("Player was stomped by enemy!")
+		SoundManager.play_sfx("cb02_joust_enemy_wins")
 		die() # Or lose_life(player_index)
 
 	# Check for player stomp areas (player vs player) 
@@ -739,6 +752,7 @@ func _on_vulnerable_area_area_entered(area):
 		if other_player == self: return # Don't stomp yourself
 
 		GameLog.debug("Player stomped another player!")
+		SoundManager.play_sfx("cb05_pvp_stomp_kill")
 		die()
 
 func debug_groups():
@@ -788,6 +802,7 @@ func die():
 	animated_sprite.flip_h = defeated_fly_direction < 0
 	collision_mask = 0 # Pass through everything while leaving the screen (constant speed)
 	set_state(State.DEFEATED)
+	SoundManager.play_sfx("pl24_bird_flyaway")
 	
 	# Lose a life
 	ScoreManager.lose_life(player_index)
@@ -798,6 +813,7 @@ func die():
 func set_permanently_dead():
 	GameLog.debug("[DEBUG] Player%d set to permanently dead" % player_index)
 	is_alive = false
+	SoundManager.play_sfx("pl25_final_death")
 	set_state(State.DEFEATED)
 	
 	# Hide the player completely
@@ -877,6 +893,7 @@ func _begin_spawn_animation():
 	# Materialize animation: the player is invincible (and frozen) while it plays.
 	is_respawning = true
 	is_invincible = true
+	SoundManager.play_sfx("pl01_player_spawn")
 	var spawn_anim_name = "P%d_spawn" % player_index
 	if animated_sprite.sprite_frames.has_animation(spawn_anim_name):
 		animated_sprite.play(spawn_anim_name)

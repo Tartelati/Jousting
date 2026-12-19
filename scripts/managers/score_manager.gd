@@ -79,6 +79,7 @@ func add_score(player_index: int, points_to_add: int):
 
 	scores[player_index] += points_to_add
 	emit_signal("score_changed", player_index, scores[player_index])
+	SoundManager.play_sfx("fb01_score_tick")
 
 	# Award extra life every 2000 points, up to max_lives
 	var prev_threshold = last_life_score[player_index]
@@ -87,6 +88,7 @@ func add_score(player_index: int, points_to_add: int):
 		if lives[player_index] < max_lives:
 			lives[player_index] += 1
 			emit_signal("lives_changed", player_index, lives[player_index])
+			SoundManager.play_sfx("fb03_extra_life")
 		last_life_score[player_index] = new_threshold * 2000
 
 	update_high_scores(player_index)
@@ -123,8 +125,9 @@ func lose_life(player_index: int):
 	if not lives.has(player_index):
 		lives[player_index] = 3
 	lives[player_index] -= 1
-	emit_signal("lives_changed", player_index, lives[player_index])	   
-	
+	emit_signal("lives_changed", player_index, lives[player_index])
+	SoundManager.play_sfx("fb04_life_lost")
+
 	# Only trigger game over if ALL active players have no lives left
 	if lives[player_index] <= 0:
 		GameLog.debug("[DEBUG] ScoreManager: Player %d has no lives left" % player_index)
@@ -155,6 +158,7 @@ func gain_life(player_index: int):
 	if lives[player_index] < max_lives:
 		lives[player_index] += 1
 		emit_signal("lives_changed", player_index, lives[player_index])
+		SoundManager.play_sfx("fb03_extra_life")
 
 func reset_lives(player_index: int):
 	lives[player_index] = 3
@@ -171,6 +175,10 @@ func add_bonus_score(player_index: int, bonus_amount: int, bonus_type: String = 
 		scores[player_index] = 0
 	scores[player_index] += bonus_amount
 	emit_signal("score_changed", player_index, scores[player_index])
+	if bonus_type == "Air Catch":
+		SoundManager.play_sfx("eg09_air_catch_bonus")
+	else:
+		SoundManager.play_sfx("fb02_bonus_pop")
 	emit_signal("bonus_awarded", player_index, bonus_amount, bonus_type, world_position)
 	GameLog.info("[ScoreManager] Player %d awarded %d bonus points (%s) at %s" % [player_index, bonus_amount, bonus_type, world_position])
 
