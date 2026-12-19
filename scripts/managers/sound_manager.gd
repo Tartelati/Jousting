@@ -57,11 +57,26 @@ const SFX_CONFIG := {
 	"ui18_high_score": {},
 
 	# --- Player --------------------------------------------------------------
-	"pl03_footstep_1": {"volume_db": -4.0},
-	"pl04_footstep_2": {"volume_db": -4.0},
-	"pl05_footstep_3": {"volume_db": -4.0},
-	"pl07_brake_start": {"volume_db": -2.0},
-	"pl08_brake_loop": {"volume_db": -4.0},
+	"pl03_footstep_1": {
+		"normal": ["res://assets/sounds/sfx/footstep_1.wav"],
+		"volume_db": -6.0
+	},
+	"pl04_footstep_2": {
+		"normal": ["res://assets/sounds/sfx/footstep_2.wav"],
+		"volume_db": -6.0
+	},
+	"pl05_footstep_3": {
+		"normal": ["res://assets/sounds/sfx/footstep_3.wav"],
+		"volume_db": -6.0
+	},
+	"pl07_brake_start": {
+		"normal": ["res://assets/sounds/sfx/brake_start.wav"],
+		"volume_db": -6.0
+	},
+	"pl08_brake_loop": {
+		"normal": ["res://assets/sounds/sfx/brake_loop.wav"],
+		"volume_db": -7.0
+	},
 	"pl09_brake_stop": {},
 	"pl11_flap_takeoff": {
 		"normal": ["res://assets/sounds/sfx/flapsound.wav"],
@@ -145,6 +160,21 @@ const SFX_CONFIG := {
 	"en21_enemy_waving_call": {},
 	"en22_enemy_rescued": {},
 	"en25_enemy_landing": {"volume_db": -4.0, "throttle_ms": 40},
+	"en27_ptero_screech": {
+		"normal": ["res://assets/sounds/sfx/ptero_screech.wav"],
+		"throttle_ms": 250,
+		"volume_db": -4.0
+	},
+	"en28_ptero_lunge": {
+		"normal": ["res://assets/sounds/sfx/ptero_lunge.wav"],
+		"throttle_ms": 200,
+		"volume_db": -5.0
+	},
+	"en29_ptero_defeat": {
+		"normal": ["res://assets/sounds/sfx/ptero_defeat.wav"],
+		"throttle_ms": 100,
+		"volume_db": -3.0
+	},
 
 	# --- Eggs / rescue bird --------------------------------------------------
 	"eg01_egg_spawn": {"throttle_ms": 120, "volume_db": -3.0},
@@ -154,7 +184,11 @@ const SFX_CONFIG := {
 	"eg05_egg_settle": {"volume_db": -4.0},
 	"eg06_egg_hatch_timer": {"volume_db": -4.0},
 	"eg07_egg_hatch_burst": {},
-	"eg08_egg_collect": {"throttle_ms": 40},
+	"eg08_egg_collect": {
+		"normal": ["res://assets/sounds/sfx/egg_collect.wav"],
+		"throttle_ms": 40,
+		"volume_db": -4.0
+	},
 	"eg09_air_catch_bonus": {"throttle_ms": 80},
 	"eg11_rescue_bird_flyby": {"volume_db": -3.0},
 	"eg12_rescue_success": {"throttle_ms": 80},

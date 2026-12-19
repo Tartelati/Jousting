@@ -3,6 +3,7 @@ extends Control
 const ArcadeFont = preload("res://scripts/ui/arcade_font.gd")
 
 const ARCADE_YELLOW := Color(1.0, 0.94, 0.23, 1.0)
+const ARCADE_GREEN := Color(0.24, 0.96, 0.36, 1.0)
 const ARCADE_WHITE := Color(1.0, 1.0, 1.0, 1.0)
 
 # Wave 1 banner timing (Atari ST layout):
@@ -38,7 +39,7 @@ var _pixel_font_popup: FontFile
 func _ready():
 	_pixel_font_hud = ArcadeFont.get_font(2)
 	_pixel_font_banner = ArcadeFont.get_font(2)
-	_pixel_font_popup = ArcadeFont.get_font(1)
+	_pixel_font_popup = ArcadeFont.get_font(2)
 
 	# Dynamically find all player HUD containers (P1HudLives, P2HudLives, etc.)
 	for i in range(1, 5):
@@ -54,7 +55,7 @@ func _ready():
 			life_indicators[i].sort_custom(func(a, b): return a.name < b.name)
 		if has_node(score_path):
 			var lbl: Label = get_node(score_path)
-			_apply_arcade_label_style(lbl, _pixel_font_hud, 16, ARCADE_YELLOW)
+			_apply_arcade_label_style(lbl, _pixel_font_hud, 16, ARCADE_YELLOW, true)
 			score_labels[i] = lbl
 
 	_build_wave_banners()
@@ -76,11 +77,14 @@ func _ready():
 		_on_lives_changed(i, ScoreManager.get_lives(i))
 
 
-func _apply_arcade_label_style(label: Label, font: FontFile, font_size: int, color: Color) -> void:
+func _apply_arcade_label_style(label: Label, font: FontFile, font_size: int, color: Color, with_outline: bool = false) -> void:
 	label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	label.add_theme_font_override("font", font)
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
+	if with_outline:
+		label.add_theme_color_override("font_outline_color", Color.BLACK)
+		label.add_theme_constant_override("outline_size", 2)
 
 
 func _build_wave_banners() -> void:
@@ -170,22 +174,22 @@ func update_score(player_index: int, score: int):
 		score_labels[player_index].text = str(score)
 
 
-func show_score_popup(points_amount: int, world_position: Vector2 = Vector2.ZERO) -> void:
+func show_score_popup(points_amount: int, world_position: Vector2 = Vector2.ZERO, color: Color = ARCADE_YELLOW) -> void:
 	if points_amount <= 0:
 		return
 	var popup := Label.new()
 	popup.text = str(points_amount)
 	popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_apply_arcade_label_style(popup, _pixel_font_popup, 8, ARCADE_YELLOW)
+	_apply_arcade_label_style(popup, _pixel_font_popup, 16, color, true)
 
 	var screen_position := world_position
 	if world_position != Vector2.ZERO:
 		var viewport := get_viewport()
 		if viewport:
 			screen_position = viewport.get_canvas_transform() * world_position
-		var text_w := float(popup.text.length() * ArcadeFont.GLYPH_W)
+		var text_w := float(popup.text.length() * ArcadeFont.GLYPH_W * 2)
 		screen_position.x -= text_w * 0.5
-		screen_position.y -= 18.0
+		screen_position.y -= 24.0
 	else:
 		screen_position = Vector2(380.0, 260.0)
 
@@ -201,9 +205,10 @@ func show_score_popup(points_amount: int, world_position: Vector2 = Vector2.ZERO
 	popup.add_child(timer)
 
 
-func show_bonus_text(player_index: int, bonus_amount: int, world_position: Vector2 = Vector2.ZERO):
-	show_score_popup(bonus_amount, world_position)
-	GameLog.debug("[HUD] Showing score popup for Player %d: %d at world pos %s" % [player_index, bonus_amount, world_position])
+func show_bonus_text(player_index: int, bonus_amount: int, world_position: Vector2 = Vector2.ZERO, bonus_type: String = ""):
+	var popup_color := ARCADE_GREEN if bonus_type == "Air Catch" else ARCADE_YELLOW
+	show_score_popup(bonus_amount, world_position, popup_color)
+	GameLog.debug("[HUD] Showing score popup for Player %d: %d (%s) at world pos %s" % [player_index, bonus_amount, bonus_type, world_position])
 
 
 func get_wave_banner_lines(wave_number: int) -> Dictionary:
@@ -295,8 +300,8 @@ func _on_wave_started(wave_number: int):
 	)
 
 
-func _on_bonus_awarded(player_index: int, bonus_amount: int, _bonus_type: String, world_position: Vector2 = Vector2.ZERO):
-	show_bonus_text(player_index, bonus_amount, world_position)
+func _on_bonus_awarded(player_index: int, bonus_amount: int, bonus_type: String, world_position: Vector2 = Vector2.ZERO):
+	show_bonus_text(player_index, bonus_amount, world_position, bonus_type)
 
 
 func _on_score_popup_requested(_player_index: int, points_amount: int, world_position: Vector2):

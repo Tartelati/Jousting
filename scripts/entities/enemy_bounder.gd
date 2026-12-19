@@ -3,8 +3,8 @@ extends "res://scripts/entities/enemy_base.gd"
 func _ready():
 	enemy_kind = "basic"
 	super._ready()
-	points_value = 100
-	move_speed = 80
+	points_value = 500
+	move_speed = 95.0
 	
 	
 # Override the flying process for this specific enemy type

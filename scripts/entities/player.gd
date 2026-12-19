@@ -61,12 +61,14 @@ var direction_during_brake : int = 0
 var hold_change_timer: float = 0.0 # Timer for hold input speed changes
 @export var hold_change_interval: float = 0.2 # Time interval for hold changes
 var invincibility_grace_timer: Timer # Post-spawn invincibility grace
+var original_collision_layer: int = 0 # Restored on respawn after the death flight zeroes it
 var original_collision_mask: int = 0 # Restored on respawn after the death flight zeroes it
 
 # --- Initialization ---
 func _ready():
 	hold_change_timer = hold_change_interval # Initialize timer
 	add_to_group("players") # Keep player in group
+	original_collision_layer = collision_layer # Remember layer before death flight zeroes it
 	original_collision_mask = collision_mask # Remember the mask before the death flight zeroes it
 	set_state(State.IDLE) # Initialize state properly
 
@@ -800,7 +802,23 @@ func die():
 	defeated_fly_direction = 1 if global_position.x < viewport_rect.x / 2.0 else -1
 	velocity = Vector2(defeated_fly_direction * defeated_fly_speed, 0.0)
 	animated_sprite.flip_h = defeated_fly_direction < 0
-	collision_mask = 0 # Pass through everything while leaving the screen (constant speed)
+	# Disable all physics & combat/collection interaction while the knightless
+	# bird flies off-screen so it cannot kill enemies, collect eggs, or carry
+	# enemies on its back.
+	collision_layer = 0
+	collision_mask = 0
+	if combat_area:
+		combat_area.set_deferred("monitoring", false)
+		combat_area.set_deferred("monitorable", false)
+	if stomp_area:
+		stomp_area.set_deferred("monitoring", false)
+		stomp_area.set_deferred("monitorable", false)
+	if vulnerable_area:
+		vulnerable_area.set_deferred("monitoring", false)
+		vulnerable_area.set_deferred("monitorable", false)
+	if collection_area:
+		collection_area.set_deferred("monitoring", false)
+		collection_area.set_deferred("monitorable", false)
 	set_state(State.DEFEATED)
 	SoundManager.play_sfx("pl24_bird_flyaway")
 	
@@ -872,10 +890,13 @@ func respawn():
 	velocity = Vector2.ZERO
 	
 	# Restore collision
-	set_collision_layer_value(1, true)  # Player layer
+	collision_layer = original_collision_layer if original_collision_layer != 0 else 1
 	collision_mask = original_collision_mask # Restore the full mask zeroed during the death flight
 	
 	# Re-enable all areas
+	if combat_area:
+		combat_area.monitoring = true
+		combat_area.monitorable = true
 	if stomp_area:
 		stomp_area.monitoring = true
 		stomp_area.monitorable = true
@@ -940,15 +961,28 @@ func find_safe_spawn_point():
 		GameLog.debug("[DEBUG] No spawn points found for Player%d" % player_index)
 		return null
 
-	# Prefer spawn points not currently blocked by a nearby player
-	var candidates = []
+	# Filter out spawn points on deleted/hidden platforms FIRST so the player
+	# can never respawn on a vanished platform.
+	var enabled_points = []
 	for point in spawn_points:
-		if point is Marker2D:
-			if point.has_method("can_spawn") and not point.can_spawn():
-				continue # Blocked by a player standing there
-			candidates.append(point)
+		if not (point is Marker2D):
+			continue
+		if point.process_mode == Node.PROCESS_MODE_DISABLED or not point.is_visible_in_tree():
+			continue
+		enabled_points.append(point)
+
+	if enabled_points.size() == 0:
+		GameLog.debug("[DEBUG] No active spawn points found for Player%d" % player_index)
+		return null
+
+	# Prefer enabled spawn points not currently blocked by a nearby player/enemy
+	var candidates = []
+	for point in enabled_points:
+		if point.has_method("can_spawn") and not point.can_spawn():
+			continue
+		candidates.append(point)
 	if candidates.size() == 0:
-		candidates = spawn_points # All blocked: fall back to any spawn point
+		candidates = enabled_points # All enabled points busy: fall back only to enabled ones
 
 	# Pick the candidate FARTHEST from the nearest enemy (safest spawn)
 	var enemies = get_tree().get_nodes_in_group("enemies")

@@ -89,6 +89,9 @@ func is_enemy_spawning() -> bool:
 		return false
 	return true
 
-# Helper function for the WaveManager
+func is_enabled() -> bool:
+	return process_mode != Node.PROCESS_MODE_DISABLED and is_visible_in_tree()
+
+# Helper function for the WaveManager and Player respawn
 func can_spawn() -> bool:
-	return not is_player_nearby and not is_enemy_spawning()
+	return is_enabled() and not is_player_nearby and not is_enemy_spawning()

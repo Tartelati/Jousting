@@ -77,7 +77,14 @@ func test_survival_bonus_banner_and_score_popup():
 	assert_eq(hud.get_child_count(), before + 1, "floating score popup added")
 	var popup: Label = hud.get_child(hud.get_child_count() - 1) as Label
 	assert_eq(popup.text, "500")
+	assert_eq(popup.get_theme_font_size("font_size"), 16, "floating score popup uses crisp 16px pixel size")
 	assert_eq(popup.get_theme_color("font_color"), hud.ARCADE_YELLOW)
+
+	# Air-catch bonus popup should render in bright arcade green.
+	hud._on_bonus_awarded(1, 100, "Air Catch", Vector2(320, 220))
+	var air_popup: Label = hud.get_child(hud.get_child_count() - 1) as Label
+	assert_eq(air_popup.text, "100")
+	assert_eq(air_popup.get_theme_color("font_color"), hud.ARCADE_GREEN, "Air Catch bonus popup is green")
 
 
 func test_setup_wave_manager_connection_is_idempotent():

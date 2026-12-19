@@ -65,10 +65,11 @@ grow_vertical = 0
 
 [node name="ScoreLabel" type="Label" parent="P1HudScore"]
 clip_contents = true
-layout_direction = 3
 layout_mode = 2
 size_flags_horizontal = 3
-text = " 0"
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
 
 [node name="P2HudLives" type="MarginContainer" parent="."]
 visible = false
@@ -125,10 +126,11 @@ grow_vertical = 0
 
 [node name="ScoreLabel" type="Label" parent="P2HudScore"]
 clip_contents = true
-layout_direction = 3
 layout_mode = 2
 size_flags_horizontal = 3
-text = " 0"
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
 
 [node name="P3HudLives" type="MarginContainer" parent="."]
 visible = false
@@ -185,10 +187,11 @@ grow_vertical = 0
 
 [node name="ScoreLabel" type="Label" parent="P3HudScore"]
 clip_contents = true
-layout_direction = 3
 layout_mode = 2
 size_flags_horizontal = 3
-text = " 0"
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
 
 [node name="P4HudScore" type="MarginContainer" parent="."]
 visible = false
@@ -207,10 +210,11 @@ grow_vertical = 0
 
 [node name="ScoreLabel" type="Label" parent="P4HudScore"]
 clip_contents = true
-layout_direction = 3
 layout_mode = 2
 size_flags_horizontal = 3
-text = " 0"
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
 
 [node name="P4HudLives" type="MarginContainer" parent="."]
 visible = false

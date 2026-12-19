@@ -8,6 +8,7 @@ extends GutTest
 # ============================================================
 
 const EnemyBaseScene = preload("res://scenes/entities/enemy_base.tscn")
+const PlayerScene = preload("res://scenes/entities/player.tscn")
 const SpawnPointScript = preload("res://scripts/entities/spawn_point.gd")
 const LavaScript = preload("res://scripts/entities/lava.gd")
 
@@ -107,3 +108,53 @@ func test_enemy_avoids_falling_into_lava():
 
 	enemy._avoid_lava()
 	assert_eq(enemy.velocity.y, enemy.flap_force, "flying enemy flaps upward to avoid lava")
+
+
+func test_dead_player_cannot_kill_collect_eggs_or_carry_enemies():
+	var player := PlayerScene.instantiate()
+	player.player_index = 1
+	add_child_autofree(player)
+	player.is_respawning = false
+	player.is_invincible = false
+	player.is_alive = true
+
+	player.die()
+	assert_eq(player.collision_layer, 0, "dead bird disables collision_layer so enemies cannot ride it")
+	assert_eq(player.collision_mask, 0, "dead bird disables collision_mask")
+
+	# Dead player's stomp area must not defeat a live enemy
+	var enemy := EnemyBaseScene.instantiate()
+	add_child_autofree(enemy)
+	enemy.is_spawning = false
+	enemy.current_state = enemy.State.FLYING
+	enemy._on_vulnerable_area_area_entered(player.stomp_area)
+	assert_eq(enemy.current_state, enemy.State.FLYING, "dead player cannot stomp/kill enemies")
+
+	# Dead player's collection area must not collect an egg
+	enemy.defeat(1, false, Vector2.ZERO)
+	assert_eq(enemy.current_state, enemy.State.EGG)
+	enemy._on_egg_area_area_entered(player.collection_area)
+	assert_eq(enemy.current_state, enemy.State.EGG, "dead player cannot collect eggs")
+
+
+func test_player_respawn_never_picks_disabled_platform_spawn_point():
+	var disabled_sp := Marker2D.new()
+	disabled_sp.set_script(SpawnPointScript)
+	disabled_sp.add_child(Area2D.new())
+	disabled_sp.global_position = Vector2(100, 100)
+	add_child_autofree(disabled_sp)
+	disabled_sp.visible = false
+	disabled_sp.process_mode = Node.PROCESS_MODE_DISABLED
+
+	var enabled_sp := Marker2D.new()
+	enabled_sp.set_script(SpawnPointScript)
+	enabled_sp.add_child(Area2D.new())
+	enabled_sp.global_position = Vector2(400, 400)
+	add_child_autofree(enabled_sp)
+
+	var player := PlayerScene.instantiate()
+	add_child_autofree(player)
+
+	assert_false(disabled_sp.can_spawn(), "disabled spawn point reports can_spawn() == false")
+	var chosen = player.find_safe_spawn_point()
+	assert_eq(chosen, enabled_sp, "respawn ignores disabled/hidden platform spawn point")

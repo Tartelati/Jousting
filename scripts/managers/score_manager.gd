@@ -9,6 +9,9 @@ signal score_popup_requested(player_index: int, points_amount: int, world_positi
 
 const DEFAULT_LIVES := 3
 const MAX_HIGH_SCORES := 5
+const EXTRA_LIFE_STEP := 20000
+const EGG_POINT_SEQUENCE := [250, 500, 750, 1000]
+const AIR_CATCH_BONUS := 500
 
 # Properties
 var scores = {}
@@ -19,6 +22,8 @@ var high_scores = [
 var max_lives = 5
 # Track last score threshold for extra life per player
 var last_life_score = {}
+# Track consecutive eggs collected per player during the current wave (250->500->750->1000)
+var egg_streaks = {}
 
 func _ready():
 	load_high_scores()
@@ -76,15 +81,15 @@ func add_score(player_index: int, points_to_add: int):
 	emit_signal("score_changed", player_index, scores[player_index])
 	SoundManager.play_sfx("fb01_score_tick")
 
-	# Award extra life every 2000 points, up to max_lives
+	# Award extra life every EXTRA_LIFE_STEP (20,000) points, up to max_lives
 	var prev_threshold = last_life_score[player_index]
-	var new_threshold = int(scores[player_index] / 2000)
-	if new_threshold > int(prev_threshold / 2000):
+	var new_threshold = int(scores[player_index] / EXTRA_LIFE_STEP)
+	if new_threshold > int(prev_threshold / EXTRA_LIFE_STEP):
 		if lives[player_index] < max_lives:
 			lives[player_index] += 1
 			emit_signal("lives_changed", player_index, lives[player_index])
 			SoundManager.play_sfx("fb03_extra_life")
-		last_life_score[player_index] = new_threshold * 2000
+		last_life_score[player_index] = new_threshold * EXTRA_LIFE_STEP
 
 	update_high_scores(player_index)
 
@@ -165,6 +170,16 @@ func get_score(player_index: int) -> int:
 func get_lives(player_index: int) -> int:
 	return lives.get(player_index, DEFAULT_LIVES)
 
+func claim_next_egg_points(player_index: int) -> int:
+	# Classic Joust escalating egg sequence: 250 -> 500 -> 750 -> 1000 (capped).
+	var count: int = int(egg_streaks.get(player_index, 0))
+	var idx := mini(count, EGG_POINT_SEQUENCE.size() - 1)
+	egg_streaks[player_index] = count + 1
+	return EGG_POINT_SEQUENCE[idx]
+
+func reset_egg_streaks() -> void:
+	egg_streaks.clear()
+
 func emit_score_popup(player_index: int, points_amount: int, world_position: Vector2) -> void:
 	if points_amount > 0:
 		emit_signal("score_popup_requested", player_index, points_amount, world_position)
@@ -194,5 +209,6 @@ func reset_all_players():
 	scores.clear()
 	lives.clear()
 	last_life_score.clear()
+	egg_streaks.clear()
 	
 	GameLog.debug("[DEBUG] ScoreManager: All players reset")

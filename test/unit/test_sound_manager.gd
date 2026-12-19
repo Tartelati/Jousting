@@ -125,3 +125,9 @@ func test_options_menu_has_sfx_style_selector():
 	var status := menu.get_node_or_null("Panel/VBoxContainer/SFXPackStatus") as Label
 	assert_not_null(status, "Options menu should show a pack status/fallback hint")
 	assert_true(status.text.length() > 0)
+
+
+func test_player_footsteps_and_braking_have_normal_streams():
+	SoundManager.set_sfx_pack("normal")
+	for key in ["pl03_footstep_1", "pl04_footstep_2", "pl05_footstep_3", "pl07_brake_start", "pl08_brake_loop", "eg08_egg_collect"]:
+		assert_not_null(SoundManager._resolve_stream(key), "normal pack provides stream for %s" % key)

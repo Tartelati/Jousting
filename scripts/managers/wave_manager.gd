@@ -7,15 +7,34 @@ signal survival_bonus_awarded(bonus_points: int)
 const SURVIVAL_BONUS_POINTS := 3000
 const WAVE1_INTRO_DELAY := 2.6
 const NORMAL_INTRO_DELAY := 1.4
+const PTERODACTYL_STALL_TIME := 45.0
+const EGG_WAVE_COUNT := 12
+
+# Official Atari/Williams Joust wave compositions: {basic, hunter, shadow_lord}
+# Keeps enemy counts tight (3..6 early, max 8 late) and scales via enemy tier.
+const WAVE_ROSTERS := {
+	1: {"basic": 3, "hunter": 0, "shadow_lord": 0},
+	2: {"basic": 4, "hunter": 0, "shadow_lord": 0},
+	3: {"basic": 6, "hunter": 0, "shadow_lord": 0},
+	4: {"basic": 3, "hunter": 3, "shadow_lord": 0},
+	6: {"basic": 3, "hunter": 3, "shadow_lord": 0},
+	7: {"basic": 2, "hunter": 4, "shadow_lord": 0},
+	8: {"basic": 0, "hunter": 6, "shadow_lord": 0},
+}
 
 # Wave configuration
 var current_wave = 0
 var enemies_per_wave_base = 3
 var enemies_per_wave_increment = 2
 var enemies_remaining = 0
+var _wave_spawn_queue: Array[int] = [] # 0 = basic, 1 = hunter, 2 = shadow_lord
 var wave_in_progress = false
 var is_survival_wave = false
+var is_pterodactyl_wave = false
+var pterodactyls_pending: int = 0
 var intro_delay_remaining: float = 0.0
+var wave_elapsed_time: float = 0.0
+var _stall_pterodactyl_spawned: bool = false
 var _player_died_during_wave: bool = false
 var _last_seen_lives := {}
 
@@ -23,6 +42,7 @@ var _last_seen_lives := {}
 var enemy_basic_scene = preload("res://scenes/entities/enemy_base.tscn")
 var enemy_hunter_scene = preload("res://scenes/entities/enemy_hunter.tscn")
 var shadowlord_scene = preload("res://scenes/entities/shadowlord.tscn")
+var pterodactyl_scene = preload("res://scenes/entities/pterodactyl.tscn")
 
 # Spawn parameters
 var spawn_timer = 0
@@ -31,6 +51,7 @@ var spawn_interval = 1.5
 var spawn_points = []
 
 func _ready():
+	add_to_group("wave_manager")
 # Find all spawn points in the level
 	spawn_points.clear()
 	var parent = get_parent()
@@ -52,15 +73,27 @@ func _find_spawn_points_recursive(node):
 		_find_spawn_points_recursive(child)
 
 func _process(delta):
-	if wave_in_progress and not is_egg_wave and enemies_remaining > 0:
+	if wave_in_progress and not is_egg_wave:
 		if intro_delay_remaining > 0.0:
 			intro_delay_remaining = maxf(0.0, intro_delay_remaining - delta)
 			return
-		# Handle enemy spawning
-		spawn_timer += delta
-		if spawn_timer >= spawn_interval:
-			spawn_enemy()
-			spawn_timer = 0
+
+		wave_elapsed_time += delta
+
+		if pterodactyls_pending > 0:
+			spawn_pterodactyl()
+			pterodactyls_pending -= 1
+
+		if not _stall_pterodactyl_spawned and wave_elapsed_time >= PTERODACTYL_STALL_TIME:
+			_stall_pterodactyl_spawned = true
+			spawn_pterodactyl()
+
+		if enemies_remaining > 0:
+			# Handle enemy spawning
+			spawn_timer += delta
+			if spawn_timer >= spawn_interval:
+				spawn_enemy()
+				spawn_timer = 0
 	
 	# Check if wave is complete
 	if wave_in_progress:
@@ -72,8 +105,8 @@ func _process(delta):
 				GameLog.info("Egg wave complete - all eggs collected or hatched!")
 				wave_finished()
 		else:
-			# Normal wave ends when enemies_remaining is 0 AND no enemies are left in the scene
-			if enemies_remaining == 0 and enemies_in_scene == 0:
+			# Normal wave ends when enemies_remaining is 0 AND no enemies/pterodactyls remain
+			if enemies_remaining == 0 and pterodactyls_pending == 0 and enemies_in_scene == 0:
 				GameLog.info("Normal wave complete condition met.")
 				wave_finished()
 
@@ -81,7 +114,12 @@ func _process(delta):
 func start_wave(wave_number = -1):
 	is_egg_wave = false # Reset flag
 	is_survival_wave = false
+	is_pterodactyl_wave = false
+	pterodactyls_pending = 0
+	wave_elapsed_time = 0.0
+	_stall_pterodactyl_spawned = false
 	_player_died_during_wave = false
+	ScoreManager.reset_egg_streaks()
 	if wave_number > 0:
 		current_wave = wave_number
 	else:
@@ -104,11 +142,14 @@ func start_wave(wave_number = -1):
 		return
 	# --------------------------
 	
-	# --- Normal / Survival Enemy Wave Setup ---
+	# --- Normal / Survival / Pterodactyl Enemy Wave Setup ---
 	is_survival_wave = (current_wave == 2 or (current_wave > 2 and current_wave % 5 == 2))
-	var num_enemies = enemies_per_wave_base + (current_wave - 1) * enemies_per_wave_increment
-	enemies_remaining = num_enemies
-	spawn_interval = max(0.5, 1.5 - (current_wave - 1) * 0.1)
+	is_pterodactyl_wave = (current_wave >= 8 and (current_wave - 8) % 5 == 0)
+	if is_pterodactyl_wave:
+		pterodactyls_pending = 1 if current_wave < 13 else 2
+	_wave_spawn_queue = _build_wave_spawn_queue(current_wave)
+	enemies_remaining = _wave_spawn_queue.size()
+	spawn_interval = max(0.75, 1.5 - (current_wave - 1) * 0.08)
 	spawn_timer = 0.0
 	intro_delay_remaining = WAVE1_INTRO_DELAY if current_wave == 1 else NORMAL_INTRO_DELAY
 
@@ -214,7 +255,9 @@ func _update_platform_spawn_points(platform_node: StaticBody2D, enabled: bool):
 	
 	var spawn_point = platform_node.get_node_or_null(spawn_point_name)
 	if spawn_point and spawn_point is Marker2D:
-		# Disable/enable the spawn point by setting its process mode
+		# Disable/hide the spawn point with its platform so neither enemies nor
+		# players can spawn on a vanished platform.
+		spawn_point.visible = enabled
 		if enabled:
 			spawn_point.process_mode = Node.PROCESS_MODE_INHERIT
 			GameLog.debug("[DEBUG] Enabled spawn point: %s on platform: %s" % [spawn_point_name, platform_node.name])
@@ -242,18 +285,40 @@ func _update_bridge_state(wave_num: int) -> void:
 		elif bridge.has_method("hide_instant"):
 			bridge.hide_instant()
 
+func get_wave_roster(wave_num: int) -> Dictionary:
+	if WAVE_ROSTERS.has(wave_num):
+		return WAVE_ROSTERS[wave_num].duplicate()
+	if wave_num > 0 and wave_num % 5 == 0:
+		return {"basic": 0, "hunter": 0, "shadow_lord": 0}
+	# Wave 9+: stay tactical (6..8 riders max) while scaling up Shadow Lords.
+	var total := mini(8, 6 + int((wave_num - 8) / 3))
+	var shadow_lords := mini(total - 2, maxi(1, int((wave_num - 7) / 2)))
+	var hunters := total - shadow_lords
+	return {"basic": 0, "hunter": hunters, "shadow_lord": shadow_lords}
+
+func _build_wave_spawn_queue(wave_num: int) -> Array[int]:
+	var roster := get_wave_roster(wave_num)
+	var queue: Array[int] = []
+	for _i in range(int(roster.get("basic", 0))):
+		queue.append(0)
+	for _i in range(int(roster.get("hunter", 0))):
+		queue.append(1)
+	for _i in range(int(roster.get("shadow_lord", 0))):
+		queue.append(2)
+	queue.shuffle()
+	return queue
+
 func spawn_enemy():
 	if enemies_remaining <= 0 or spawn_points.size() == 0:
 		return
-	
-	# Determine enemy type based on wave number and randomness
-	var enemy_type = randi() % 3  # 0 = basic, 1 = hunter, 2 = shadow_lord
-	
-	# Higher waves have more advanced enemies
-	if current_wave < 3:
-		enemy_type = 0  # Only basic enemies in first waves
-	elif current_wave < 5:
-		enemy_type = randi() % 2  # Basic and hunter enemies
+
+	# Pull next planned enemy type from the official wave roster (or fallback if
+	# spawn_enemy() is invoked directly without start_wave()).
+	var enemy_type: int
+	if not _wave_spawn_queue.is_empty():
+		enemy_type = _wave_spawn_queue[0]
+	else:
+		enemy_type = 0 if current_wave < 4 else (randi() % 2 if current_wave < 9 else 1 + (randi() % 2))
 	
 	var enemy
 	match enemy_type:
@@ -291,7 +356,23 @@ func spawn_enemy():
 	get_parent().add_child(enemy)
 	if spawn_point.has_method("reserve_for_enemy"):
 		spawn_point.reserve_for_enemy(enemy)
+	if not _wave_spawn_queue.is_empty():
+		_wave_spawn_queue.pop_front()
 	enemies_remaining -= 1
+
+func spawn_pterodactyl() -> Node:
+	var parent_node := get_parent()
+	if parent_node == null:
+		return null
+	var ptero := pterodactyl_scene.instantiate()
+	var viewport_w := 800.0
+	if get_viewport():
+		viewport_w = get_viewport().get_visible_rect().size.x
+	var from_left := randf() < 0.5
+	ptero.direction = 1 if from_left else -1
+	ptero.global_position = Vector2(-40.0 if from_left else viewport_w + 40.0, randf_range(150.0, 310.0))
+	parent_node.add_child(ptero)
+	return ptero
 
 func _start_egg_wave():
 	GameLog.debug("Starting Egg Wave: %d" % current_wave)
@@ -309,7 +390,7 @@ func _start_egg_wave():
 		printerr("WaveManager: No Marker2D children found under EggSpawnPoints!")
 		return
 
-	var num_eggs_to_spawn = randi_range(15, 25)
+	var num_eggs_to_spawn = EGG_WAVE_COUNT
 	GameLog.debug("[DEBUG] Number of eggs to spawn: %d" % num_eggs_to_spawn)
 
 	for i in range(num_eggs_to_spawn):

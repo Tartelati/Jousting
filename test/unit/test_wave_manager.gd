@@ -103,10 +103,19 @@ func test_start_wave_sets_wave_number_and_base_enemy_count():
 	assert_eq(wave_mgr.enemies_remaining, 3, "wave 1 = base of 3 enemies")
 
 
-func test_start_wave_enemy_count_scales_with_increment():
+func test_start_wave_enemy_count_matches_official_atari_table():
+	wave_mgr.start_wave(1)
+	assert_eq(wave_mgr.enemies_remaining, 3, "wave 1 = 3 Bounders")
+	wave_mgr.start_wave(2)
+	assert_eq(wave_mgr.enemies_remaining, 4, "wave 2 = 4 Bounders")
 	wave_mgr.start_wave(3)
-
-	assert_eq(wave_mgr.enemies_remaining, 3 + (3 - 1) * 2, "wave 3 = base + 2 increments")
+	assert_eq(wave_mgr.enemies_remaining, 6, "wave 3 = 6 Bounders")
+	wave_mgr.start_wave(4)
+	assert_eq(wave_mgr.enemies_remaining, 6, "wave 4 = 3 Bounders + 3 Hunters")
+	wave_mgr.start_wave(8)
+	assert_eq(wave_mgr.enemies_remaining, 6, "wave 8 = 6 Hunters (+ 1 Pterodactyl)")
+	wave_mgr.start_wave(14)
+	assert_lte(wave_mgr.enemies_remaining, 8, "late waves stay capped at 8 riders max")
 
 
 func test_start_wave_increments_when_no_number_given():

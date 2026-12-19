@@ -26,7 +26,7 @@ enum State {FLYING, WALKING, EGG, HATCHING, DEAD}
 @export var random_fly_chance_walking: float = 0.01 # Chance per physics frame
 
 @export_group("Collision & Interaction")
-@export var points_value: int = 100
+@export var points_value: int = 500
 @export var collision_y_threshold: float = 10.0 # Threshold for player joust check
 @export var enemy_bounce_velocity_x: float = 100.0
 @export var enemy_bounce_velocity_y: float = -50.0
@@ -257,6 +257,21 @@ func screen_wrapping():
 		global_position.x = buffer
 	# No need to change velocity, keep momentum
 
+func _find_nearest_alive_player() -> Node2D:
+	var best: Node2D = null
+	var best_dist := 1e9
+	for p in get_tree().get_nodes_in_group("players"):
+		if not is_instance_valid(p) or not (p is Node2D):
+			continue
+		if "is_alive" in p and not p.is_alive:
+			continue
+		var d := global_position.distance_to(p.global_position)
+		if d < best_dist:
+			best_dist = d
+			best = p
+	return best
+
+
 func _avoid_lava() -> void:
 	# Keep flying enemies from dipping into the lava pit at the bottom of the screen.
 	var viewport_height := get_viewport_rect().size.y
@@ -442,6 +457,8 @@ func process_egg(delta):
 func _on_egg_area_area_entered(area):
 	# Get player_index from the area or its parent
 	var player = area.get_parent()
+	if player and "is_alive" in player and not player.is_alive:
+		return
 	var player_index = int(player.get("player_index")) if player and "player_index" in player else 1
 	if (current_state == State.EGG or current_state == State.HATCHING) and area.is_in_group("player_collectors"):
 		GameLog.info("Egg collected by player's collection area!")
@@ -552,20 +569,19 @@ func collect_egg(player_index):
 	if current_state == State.DEAD: return
 	current_state = State.DEAD
 	
-	var base_egg_score = 50
+	var base_egg_score: int = ScoreManager.claim_next_egg_points(player_index)
 	var is_air_catch = not egg_has_touched_ground
 
 	# Store the egg's world position before cleanup
 	var egg_world_position = global_position
 
-	# Add base score
+	# Add base score and show yellow egg points popup (250->500->750->1000)
 	ScoreManager.add_score(player_index, base_egg_score)
+	ScoreManager.emit_score_popup(player_index, base_egg_score, egg_world_position)
 	
-	# Add bonus if air catch; otherwise show base egg points popup
+	# Add green mid-air catch bonus (+500) stacked cleanly above the base egg score
 	if is_air_catch:
-		ScoreManager.add_bonus_score(player_index, 100, "Air Catch", egg_world_position)
-	else:
-		ScoreManager.emit_score_popup(player_index, base_egg_score, egg_world_position)
+		ScoreManager.add_bonus_score(player_index, ScoreManager.AIR_CATCH_BONUS, "Air Catch", egg_world_position + Vector2(0, -18))
 	
 	# Disable both areas
 	if combat_area:
@@ -589,6 +605,8 @@ func _on_vulnerable_area_area_entered(area):
 
 	if area.is_in_group("player_stomp_areas"):
 		var player = area.get_parent()
+		if player and "is_alive" in player and not player.is_alive:
+			return
 		var player_index = int(player.get("player_index")) if player and "player_index" in player else 1
 		GameLog.debug("[DEBUG] %s being stomped by Player%d" % [name, player_index])
 		GameLog.debug("STOMP!!")
@@ -654,31 +672,74 @@ func spawn_rescue_bird():
 	if target_parent:
 		target_parent.add_child(rescue_bird)
 
-func rescue_from_hatching():
-	if current_state == State.HATCHING:
-		current_state = State.FLYING
-		SoundManager.stop_loop(_hatch_loop_key())
-		SoundManager.play_sfx("en22_enemy_rescued")
-		_play_animation("fly") # Switch back to flying animation
+func _get_promoted_scene_path() -> String:
+	# Official Joust egg-hatch promotion:
+	#   Bounder ("basic") -> Hunter -> Shadow Lord -> Shadow Lord
+	if enemy_kind == "basic":
+		return "res://scenes/entities/enemy_hunter.tscn"
+	if enemy_kind == "hunter":
+		return "res://scenes/entities/shadowlord.tscn"
+	return ""
 
-		if enemy_animation: enemy_animation.visible = true
-		if egg_sprite: egg_sprite.visible = false	
 
-		# Reset collision layers, etc. (reuse your previous hatching logic)
-		set_collision_layer_value(3, true) # Turn on enemy layer
-		set_collision_layer_value(4, false) # Turn off egg layer
-		set_collision_mask_value(1, true) # Collide with player again
-		set_collision_mask_value(2, true) # Ensure it collides with environment
+func rescue_from_hatching() -> Node:
+	if current_state != State.HATCHING:
+		return null
 
-		if combat_area: combat_area.monitoring = true
-		if egg_area: egg_area.monitoring = false 
+	SoundManager.stop_loop(_hatch_loop_key())
+	SoundManager.play_sfx("en22_enemy_rescued")
 
-		# Restore vulnerable and stomp areas using set_collision_layer_value/mask_value
-		if vulnerable_area:
-			vulnerable_area.set_collision_layer_value(7, true) # Layer 7 (default for vulnerable)
-			vulnerable_area.set_collision_mask_value(6, true)  # Mask 6 (default for stomp)
-			vulnerable_area.monitoring = true
-		if stomp_area:
-			stomp_area.set_collision_layer_value(6, true) # Layer 6 (default for stomp)
-			stomp_area.set_collision_mask_value(7, true)  # Mask 7 (default for vulnerable)
-			stomp_area.monitoring = true
+	# Promote Bounder -> Hunter and Hunter -> Shadow Lord on hatch!
+	var promoted_path := _get_promoted_scene_path()
+	if promoted_path != "" and get_parent() != null:
+		var promoted_scene := load(promoted_path) as PackedScene
+		if promoted_scene:
+			var promoted := promoted_scene.instantiate()
+			promoted.global_position = global_position
+			promoted.direction = direction
+			get_parent().add_child(promoted)
+			# Promoted knight immediately takes flight (skip initial spawn freeze).
+			promoted.is_spawning = false
+			promoted.is_invincible = false
+			promoted.current_state = promoted.State.FLYING
+			promoted.velocity = Vector2(promoted.direction * promoted.move_speed, promoted.flap_force * 0.6)
+			if promoted.has_method("_emit_spawn_finished"):
+				promoted._emit_spawn_finished()
+			if promoted.has_method("_play_animation"):
+				promoted._play_animation("fly")
+			current_state = State.DEAD
+			queue_free()
+			return promoted
+
+	# Shadow Lord stays Shadow Lord and resumes flying.
+	current_state = State.FLYING
+	_play_animation("fly") # Switch back to flying animation
+
+	if enemy_animation: enemy_animation.visible = true
+	if egg_sprite: egg_sprite.visible = false
+
+	# Reset collision layers, etc.
+	set_collision_layer_value(3, true) # Turn on enemy layer
+	set_collision_layer_value(4, false) # Turn off egg layer
+	set_collision_mask_value(1, true) # Collide with player again
+	set_collision_mask_value(2, true) # Ensure it collides with environment
+
+	if combat_area:
+		combat_area.monitoring = true
+		combat_area.monitorable = true
+	if egg_area:
+		egg_area.monitoring = false
+		egg_area.monitorable = false
+
+	# Restore vulnerable and stomp areas
+	if vulnerable_area:
+		vulnerable_area.set_collision_layer_value(7, true)
+		vulnerable_area.set_collision_mask_value(6, true)
+		vulnerable_area.monitoring = true
+		vulnerable_area.monitorable = true
+	if stomp_area:
+		stomp_area.set_collision_layer_value(6, true)
+		stomp_area.set_collision_mask_value(7, true)
+		stomp_area.monitoring = true
+		stomp_area.monitorable = true
+	return self
