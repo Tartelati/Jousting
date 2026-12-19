@@ -22,9 +22,21 @@ func _ready():
 
 func refresh_spawn_points():
 	spawn_points.clear()
-	var parent = get_parent()
-	if parent:
-		_find_spawn_points_recursive(parent)
+	busy_spawn_points.clear()
+	if get_tree():
+		for node in get_tree().get_nodes_in_group("SpawnPoints"):
+			if is_instance_valid(node):
+				spawn_points.append(node)
+	if spawn_points.is_empty():
+		var parent = get_parent()
+		if parent:
+			_find_spawn_points_recursive(parent)
+
+func clear_queue():
+	spawn_queue.clear()
+	busy_spawn_points.clear()
+	_last_free_points_count = -1
+	_waiting_for_spawn_points = false
 
 func _find_spawn_points_recursive(node):
 	for child in node.get_children():
@@ -65,8 +77,24 @@ func process_next_spawn():
 		GameLog.debug("[SpawnManager] All spawns completed. Emitting signal.")
 		emit_signal("all_spawns_completed")
 		return
-	# Only print when we actually have a change in free spawn points
-	var free_points = spawn_points.filter(func(p): return not busy_spawn_points.has(p))
+	# Refresh if spawn points are empty or stale (e.g. after scene changes)
+	spawn_points = spawn_points.filter(func(p): return is_instance_valid(p))
+	if spawn_points.is_empty():
+		refresh_spawn_points()
+	if spawn_points.is_empty():
+		printerr("[SpawnManager] No SpawnPoints found in scene; clearing queue to avoid stall.")
+		clear_queue()
+		return
+	# Filter free, enabled, unblocked spawn points
+	var free_points = spawn_points.filter(func(p):
+		if busy_spawn_points.has(p):
+			return false
+		if p.process_mode == Node.PROCESS_MODE_DISABLED:
+			return false
+		if p.has_method("can_spawn") and not p.can_spawn():
+			return false
+		return true
+	)
 	if _last_free_points_count != free_points.size():
 		GameLog.debug("[SpawnManager] Free spawn points: %s" % [free_points.size()])
 		_last_free_points_count = free_points.size()
@@ -76,6 +104,8 @@ func process_next_spawn():
 			GameLog.debug("[SpawnManager] No free spawn points. Waiting...")
 			_waiting_for_spawn_points = true
 		await get_tree().process_frame
+		if not is_inside_tree() or spawn_queue.is_empty():
+			return
 		process_next_spawn()
 		return
 	_waiting_for_spawn_points = false
@@ -91,8 +121,13 @@ func process_next_spawn():
 	# Pass custom data (e.g. player_index) if needed
 	for k in spawn_data.data:
 		entity.set(k, spawn_data.data[k])
-	# Add to scene
-	get_parent().add_child(entity)
+	# Add to active level / current scene rather than /root
+	var target_parent: Node = get_parent()
+	if GameManager and is_instance_valid(GameManager.active_level):
+		target_parent = GameManager.active_level
+	elif get_tree() and get_tree().current_scene:
+		target_parent = get_tree().current_scene
+	target_parent.add_child(entity)
 	GameLog.debug("[SpawnManager] Entity added to scene.")
 	emit_signal("entity_spawned", entity)
 	# Connect to animation finished (assume entity has 'spawn_animation_finished' signal or similar)

@@ -109,6 +109,7 @@ func _process(_delta):
 
 func show_main_menu():
 	SoundManager.stop_all_loops()
+	SpawnManager.clear_queue()
 	# Clear any existing UI
 	if active_ui != null:
 		active_ui.queue_free()
@@ -138,6 +139,7 @@ func show_main_menu():
 
 func start_game():
 	SoundManager.stop_all_loops()
+	SpawnManager.clear_queue()
 	# Initiate the scene change to the main gameplay scene.
 	# The main_game scene's script will call back to setup_new_gameplay_scene once it's ready.
 	var error = get_tree().change_scene_to_packed(main_game_scene)
@@ -292,6 +294,7 @@ func setup_new_gameplay_scene(player_index: int, main_game_node):
 	# Create and add level
 	active_level = level_scene.instantiate()
 	current_scene_container.add_child(active_level)
+	SpawnManager.refresh_spawn_points()
 	
 	# Debug the MultiplayerInput system
 	debug_multiplayer_input()

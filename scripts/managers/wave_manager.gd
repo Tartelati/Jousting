@@ -14,7 +14,6 @@ var wave_in_progress = false
 var enemy_basic_scene = preload("res://scenes/entities/enemy_base.tscn")
 var enemy_hunter_scene = preload("res://scenes/entities/enemy_hunter.tscn")
 var shadowlord_scene = preload("res://scenes/entities/shadowlord.tscn")
-var spawn_manager = preload("res://scripts/managers/spawn_manager.gd")
 
 # Spawn parameters
 var spawn_timer = 0
@@ -87,32 +86,13 @@ func start_wave(wave_number = -1):
 	enemies_remaining = num_enemies
 	spawn_interval = max(0.5, 1.5 - (current_wave - 1) * 0.1)
 
-	# Build spawn list for SpawnManager
-	var spawn_list = []
-	for i in range(num_enemies):
-		var enemy_type = randi() % 3
-		if current_wave < 3:
-			enemy_type = 0
-		elif current_wave < 5:
-			enemy_type = randi() % 2
-		var scene = enemy_basic_scene
-		if enemy_type == 1:
-			scene = enemy_hunter_scene
-		elif enemy_type == 2:
-			scene = shadowlord_scene
-		spawn_list.append({"scene": scene, "data": {}})
+	if not wave_in_progress:
+		wave_in_progress = true
+		emit_signal("wave_started", current_wave)
+		SoundManager.play_sfx("fb05_wave_start")
 
-	# Use autoloaded SpawnManager directly
-	if SpawnManager:
-		if not wave_in_progress:
-			wave_in_progress = true
-			emit_signal("wave_started", current_wave)
-			SoundManager.play_sfx("fb05_wave_start")
-		SpawnManager.queue_spawn_batch(spawn_list)
-	else:
-		printerr("WaveManager: SpawnManager autoload not found!")
-
-	# No longer wait for all spawns to complete before starting wave
+	# Spawning is driven incrementally by _process() -> spawn_enemy(), which
+	# respects spawn_interval, platform-disabled markers, and can_spawn().
 	
 
 func _update_platform_states(wave_num):

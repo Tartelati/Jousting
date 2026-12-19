@@ -1,15 +1,11 @@
 extends GutTest
 # ============================================================
-# Unit tests for WaveManager.
-# Lock in the CURRENT behavior of wave progression, platform
-# state management and enemy spawning.
-#
-# NOTE: SpawnManager (autoload) is stubbed for the normal-wave
-# path so tests don't trigger the spawn queue (see issue #9/#10).
+# Unit tests for WaveManager and SpawnManager.
+# Lock in wave progression, platform state management,
+# single-path enemy spawning (issue #9/#10), and spawn refresh.
 # ============================================================
 
 const WaveManager = preload("res://scripts/managers/wave_manager.gd")
-const SpawnManagerScript = preload("res://scripts/managers/spawn_manager.gd")
 
 var level: Node
 var wave_mgr: Node
@@ -47,18 +43,9 @@ class FakeBridge:
 		present = true
 
 
-class NeutralSpawner:
-	extends SpawnManagerScript
-
-	func queue_spawn_batch(_spawn_list: Array) -> void:
-		pass
-
-	func queue_spawn(_scene: PackedScene, _data: Dictionary = {}, _is_player: bool = false, _callback: Callable = Callable()) -> void:
-		pass
-
-
 func before_each():
-	SpawnManager.set_script(NeutralSpawner)
+	SpawnManager.clear_queue()
+	SpawnManager.spawn_points.clear()
 
 	level = Node.new()
 	level.name = "Level"
@@ -71,8 +58,8 @@ func before_each():
 
 
 func after_each():
-	# Restore the real autoload script.
-	SpawnManager.set_script(SpawnManagerScript)
+	SpawnManager.clear_queue()
+	SpawnManager.spawn_points.clear()
 
 
 func _build_platforms(parent: Node) -> void:
@@ -261,3 +248,17 @@ func test_spawn_enemy_noop_with_no_spawn_points():
 
 	assert_eq(wave_mgr.enemies_remaining, 2)
 	assert_eq(level.get_child_count(), children_before)
+
+
+func test_start_wave_does_not_double_queue_in_spawn_manager():
+	wave_mgr.start_wave(1)
+	assert_eq(SpawnManager.spawn_queue.size(), 0, "WaveManager owns wave spawns directly without duplicating into SpawnManager")
+
+
+func test_spawn_manager_refresh_discovers_spawn_points_in_tree():
+	var point := MockSpawnPoint.new()
+	point.add_to_group("SpawnPoints")
+	level.add_child(point)
+
+	SpawnManager.refresh_spawn_points()
+	assert_true(SpawnManager.spawn_points.has(point), "refresh_spawn_points finds active SpawnPoints in scene tree")
