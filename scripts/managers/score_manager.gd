@@ -6,6 +6,9 @@ signal high_score_changed(new_high_score)
 signal lives_changed(player_index: int, new_lives: int)
 signal bonus_awarded(player_index: int, bonus_amount: int, bonus_type: String, world_position: Vector2)  # NEW with world position
 
+const DEFAULT_LIVES := 3
+const MAX_HIGH_SCORES := 5
+
 # Properties
 var scores = {}
 var lives = {}
@@ -15,15 +18,6 @@ var high_scores = [
 var max_lives = 5
 # Track last score threshold for extra life per player
 var last_life_score = {}
-
-# Points values for different actions
-var points = {
-	"enemy_basic": 100,
-	"enemy_hunter": 200,
-	"shadow_lord": 150,
-	"egg_collect": 50,
-	"wave_complete": 100
-}
 
 func _ready():
 	load_high_scores()
@@ -45,9 +39,9 @@ func try_submit_high_score(player_score: int, player_name: String) -> bool:
 		return a.score > b.score
 	)
 
-	# Limit to top 10
-	if high_scores.size() > 10:
-		high_scores = high_scores.slice(0, 10)
+	# Limit to top MAX_HIGH_SCORES
+	if high_scores.size() > MAX_HIGH_SCORES:
+		high_scores = high_scores.slice(0, MAX_HIGH_SCORES)
 
 	save_high_scores()
 	return true
@@ -65,15 +59,15 @@ func load_high_scores():
 	# Always ensure David is at the top
 	if not high_scores or high_scores[0].name != "David Lacassagne":
 		high_scores.insert(0, {"name": "David Lacassagne", "score": 999_999_999})
-	# Limit to 10
-	if high_scores.size() > 10:
-		high_scores = high_scores.slice(0, 10)
+	# Limit to MAX_HIGH_SCORES
+	if high_scores.size() > MAX_HIGH_SCORES:
+		high_scores = high_scores.slice(0, MAX_HIGH_SCORES)
 
 func add_score(player_index: int, points_to_add: int):
 	if not scores.has(player_index):
 		scores[player_index] = 0
 	if not lives.has(player_index):
-		lives[player_index] = 3
+		lives[player_index] = DEFAULT_LIVES
 	if not last_life_score.has(player_index):
 		last_life_score[player_index] = 0
 
@@ -113,9 +107,9 @@ func update_high_scores(player_index):
 		return a.score > b.score
 	)
 
-	# Limit to top 5 (including David)
-	if high_scores.size() > 5:
-		high_scores = high_scores.slice(0, 5)
+	# Limit to top MAX_HIGH_SCORES (including David)
+	if high_scores.size() > MAX_HIGH_SCORES:
+		high_scores = high_scores.slice(0, MAX_HIGH_SCORES)
 
 func reset_score(player_index: int):
 	scores[player_index] = 0
@@ -123,7 +117,7 @@ func reset_score(player_index: int):
 
 func lose_life(player_index: int):
 	if not lives.has(player_index):
-		lives[player_index] = 3
+		lives[player_index] = DEFAULT_LIVES
 	lives[player_index] -= 1
 	emit_signal("lives_changed", player_index, lives[player_index])
 	SoundManager.play_sfx("fb04_life_lost")
@@ -154,21 +148,21 @@ func lose_life(player_index: int):
 
 func gain_life(player_index: int):
 	if not lives.has(player_index):
-		lives[player_index] = 3
+		lives[player_index] = DEFAULT_LIVES
 	if lives[player_index] < max_lives:
 		lives[player_index] += 1
 		emit_signal("lives_changed", player_index, lives[player_index])
 		SoundManager.play_sfx("fb03_extra_life")
 
 func reset_lives(player_index: int):
-	lives[player_index] = 3
-	emit_signal("lives_changed", player_index, 3)
+	lives[player_index] = DEFAULT_LIVES
+	emit_signal("lives_changed", player_index, DEFAULT_LIVES)
 
 func get_score(player_index: int) -> int:
 	return scores.get(player_index, 0)
 
 func get_lives(player_index: int) -> int:
-	return lives.get(player_index, 3)
+	return lives.get(player_index, DEFAULT_LIVES)
 
 func add_bonus_score(player_index: int, bonus_amount: int, bonus_type: String = "", world_position: Vector2 = Vector2.ZERO):
 	if not scores.has(player_index):
@@ -186,10 +180,10 @@ func reset_all_players():
 	# Reset all existing player data
 	for player_index in scores.keys():
 		scores[player_index] = 0
-		lives[player_index] = 3
+		lives[player_index] = DEFAULT_LIVES
 		last_life_score[player_index] = 0
 		emit_signal("score_changed", player_index, 0)
-		emit_signal("lives_changed", player_index, 3)
+		emit_signal("lives_changed", player_index, DEFAULT_LIVES)
 	
 	# Also clear the dictionaries completely for a fresh start
 	scores.clear()

@@ -16,7 +16,7 @@ func _ready():
 			final_score = s
 	
 	var qualifies = false
-	if score_manager.high_scores.size() < 10:
+	if score_manager.high_scores.size() < score_manager.MAX_HIGH_SCORES:
 		qualifies = true
 	else:
 		for i in range(1, score_manager.high_scores.size()): # skip David at 0

@@ -244,7 +244,7 @@ func _physics_process(delta):
 
 func _start_respawn_timer():
 	GameLog.debug("[DEBUG] _start_respawn_timer called")
-	await get_tree().create_timer(2.0).timeout
+	await get_tree().create_timer(respawn_delay).timeout
 	respawn()
 
 # --- State Logic Functions ---

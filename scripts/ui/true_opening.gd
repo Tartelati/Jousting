@@ -73,9 +73,7 @@ func _stop_cinematic_sfx() -> void:
 func _go_to_main_menu():
 	_stop_cinematic_sfx()
 	SoundManager.play_sfx("cin07_scene_whoosh")
-	# Ensure we only transition once
-	if get_tree().current_scene.scene_file_path == scene_file_path: 
-		GameLog.info("Transitioning to Main Menu...")
+	GameLog.info("Transitioning to Main Menu...")
 	# Change the scene to the main menu
 	var error = get_tree().change_scene_to_file(MAIN_MENU_SCENE_PATH)
 	if error != OK:
