@@ -100,13 +100,21 @@ func test_full_burn_on_real_level_ends_with_bridge_gone():
 		fail_test("level_base has the BurnableBridge node")
 		return
 	assert_true(b.is_present(), "bridge present when the level loads")
+	assert_almost_eq(b.burn_duration, 10.0, 0.01, "default burn uses ~10s Atari ST pacing")
+	assert_not_null(b.get_node_or_null("FlameTongue0"), "left animated pixel flame tongue exists")
+	assert_not_null(b.get_node_or_null("FlameTongue1"), "right animated pixel flame tongue exists")
 
+	# Speed up duration inside the unit test so the suite stays fast.
+	b.burn_duration = 1.0
 	b.start_burn()
-	# Let the _process-driven burn finish (duration 4s + margin).
-	await wait_seconds(4.0 + 1.5)
+	assert_true(b.get_node("FlameTongue0").visible, "left flame visible during burn")
+	assert_true(b.get_node("FlameTongue1").visible, "right flame visible during burn")
+	await wait_seconds(1.0 + 0.5)
 
 	assert_false(b.is_present(), "bridge fully gone after the burn completes")
 	assert_false(b.visible)
+	assert_false(b.get_node("FlameTongue0").visible, "left flame extinguished after burn")
+	assert_false(b.get_node("FlameTongue1").visible, "right flame extinguished after burn")
 	var original: CollisionShape2D = b.get_node("CollisionShape2D")
 	assert_true(original.disabled, "authored collision disabled at the end")
 

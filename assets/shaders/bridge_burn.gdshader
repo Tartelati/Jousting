@@ -17,12 +17,12 @@ uniform float burn_front : hint_range(0.0, 0.5) = 0.0;
 uniform float pixel_size : hint_range(1.0, 8.0) = 2.0;
 // Number of plank columns across the 800px strip (800 / 100 = 8px planks).
 uniform float plank_uv : hint_range(8.0, 200.0) = 100.0;
-// Depth behind the front for the charred lip and glowing ember rim.
-uniform float char_band : hint_range(0.0, 0.06) = 0.012;
-uniform float ember_band : hint_range(0.0, 0.06) = 0.014;
-// Per-plank collapse depth behind the front.
-uniform float collapse_min : hint_range(0.0, 0.1) = 0.016;
-uniform float collapse_var : hint_range(0.0, 0.2) = 0.045;
+// Depth behind the front for the tight charred lip and glowing ember rim.
+uniform float char_band : hint_range(0.0, 0.06) = 0.005;
+uniform float ember_band : hint_range(0.0, 0.06) = 0.008;
+// Tight per-plank collapse depth so the bridge retracts right behind each flame.
+uniform float collapse_min : hint_range(0.0, 0.1) = 0.004;
+uniform float collapse_var : hint_range(0.0, 0.2) = 0.012;
 // Retro arcade palette matched to lava.png & lava_wave.gdshader.
 uniform vec4 char_color : source_color = vec4(0.14, 0.06, 0.03, 1.0);
 uniform vec4 crimson_color : source_color = vec4(0.85, 0.11, 0.03, 1.0);

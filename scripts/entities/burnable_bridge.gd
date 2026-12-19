@@ -29,19 +29,175 @@ signal restored
 const BRIDGE_SHADER_PATH := "res://assets/shaders/bridge_burn.gdshader"
 const BRIDGE_STRIP_W := 800.0   # px, world-space width of the strip
 # Overshoot burn_front past burn_stop_uv by the shader's max collapse depth so
-# the last planks finish crumbling cleanly right up to GroundBase with no pop.
-const BURN_COLLAPSE_TAIL_UV := 0.068
-# Stop emitting slightly before progress == 1.0 so live flames/embers die out
-# naturally before _finish_burn() hides the node.
-const FX_EMIT_STOP_PROGRESS := 0.82
+# the last planks finish retracting right up to GroundBase with no pop.
+const BURN_COLLAPSE_TAIL_UV := 0.020
+# Stop emitting sparse embers slightly before progress == 1.0 so they fizzle
+# cleanly before _finish_burn() hides the bridge.
+const FX_EMIT_STOP_PROGRESS := 0.90
 
-## How long the two flames take to crawl from the edges to the centre island.
-@export_range(1.0, 10.0, 0.25) var burn_duration := 4.0
+# Crisp 5-frame Atari ST-inspired pixel-art flame tongue (12x28, rendered at 2x
+# nearest-neighbor = 24x56px, bridging from the lava top up past the bridge).
+# Palette: R = lava crimson, O = arcade orange, Y = bright yellow core.
+const FLAME_FRAMES := [
+	[
+		".....R......",
+		"....RR......",
+		"....RO......",
+		"...ROR......",
+		"...ROR......",
+		"....ROR.....",
+		"....ROR.....",
+		"...ROOR.....",
+		"...ROOR.....",
+		"..ROOOR.....",
+		"..ROOOR.....",
+		"..ROOYOR....",
+		"..ROOYOR....",
+		"..ROYYOR....",
+		".ROOYYOR....",
+		".ROOYYOOR...",
+		".ROYYYYOR...",
+		".ROYYYYOOR..",
+		".ROYYYYYOR..",
+		".ROYYYYYOR..",
+		"ROOYYYYYYOR.",
+		"ROOYYYYYYOR.",
+		"ROYYYYYYYYR.",
+		"ROYYYYYYYYOR",
+		"ROYYYYYYYYOR",
+		"RROYYYYYYORR",
+		"RROYYYYYYORR",
+		".RROYYYYORR.",
+	],
+	[
+		"......R.....",
+		".....RR.....",
+		".....OR.....",
+		"....ROR.....",
+		"....ROR.....",
+		"...ROR......",
+		"...ROOR.....",
+		"...ROOR.....",
+		"..ROOOR.....",
+		"..ROOOR.....",
+		"...ROOOR....",
+		"...ROOYOR...",
+		"..ROOYYOR...",
+		"..ROOYYOR...",
+		"..ROYYYOR...",
+		".ROOYYYOOR..",
+		".ROOYYYYOR..",
+		".ROYYYYYOR..",
+		".ROYYYYYYOR.",
+		".ROYYYYYYOR.",
+		"ROOYYYYYYOR.",
+		"ROYYYYYYYYR.",
+		"ROYYYYYYYYOR",
+		"ROYYYYYYYYOR",
+		"ROYYYYYYYYOR",
+		"RROYYYYYYORR",
+		"RROYYYYYYORR",
+		".RROYYYYORR.",
+	],
+	[
+		"....R.......",
+		"...RR.......",
+		"...RO.......",
+		"....ROR.....",
+		"....ROR.....",
+		"....ROOR....",
+		"...ROOOR....",
+		"...ROOOR....",
+		"...ROOOR....",
+		"..ROOYOOR...",
+		"..ROOYOOR...",
+		"..ROOYYOR...",
+		".ROOYYYOR...",
+		".ROOYYYOR...",
+		".ROYYYYOOR..",
+		".ROYYYYOOR..",
+		".ROYYYYYOR..",
+		".ROYYYYYYOR.",
+		"ROOYYYYYYOR.",
+		"ROOYYYYYYOR.",
+		"ROYYYYYYYYR.",
+		"ROYYYYYYYYOR",
+		"ROYYYYYYYYOR",
+		"ROYYYYYYYYOR",
+		"ROYYYYYYYYOR",
+		"RROYYYYYYORR",
+		"RROYYYYYYORR",
+		".RROYYYYORR.",
+	],
+	[
+		".......R....",
+		"......RR....",
+		".....ROR....",
+		"....ROR.....",
+		"....ROOR....",
+		"...ROOOR....",
+		"...ROOR.....",
+		"....ROOR....",
+		"...ROOOR....",
+		"...ROOYOR...",
+		"..ROOYYOR...",
+		"..ROOYYOR...",
+		"..ROYYYOR...",
+		".ROOYYYOOR..",
+		".ROOYYYYOR..",
+		".ROYYYYYOR..",
+		".ROYYYYYYOR.",
+		".ROYYYYYYOR.",
+		"ROOYYYYYYOR.",
+		"ROOYYYYYYOR.",
+		"ROYYYYYYYYR.",
+		"ROYYYYYYYYOR",
+		"ROYYYYYYYYOR",
+		"ROYYYYYYYYOR",
+		"ROYYYYYYYYOR",
+		"RROYYYYYYORR",
+		"RROYYYYYYORR",
+		".RROYYYYORR.",
+	],
+	[
+		".....R......",
+		".....RR.....",
+		"....ROR.....",
+		"...ROOR.....",
+		"...ROR......",
+		"...ROOR.....",
+		"....ROOR....",
+		"...ROOOR....",
+		"..ROOOR.....",
+		"..ROOYOR....",
+		"..ROOYOOR...",
+		"..ROOYYOR...",
+		"..ROYYYOR...",
+		".ROOYYYOOR..",
+		".ROYYYYYOR..",
+		".ROYYYYYOR..",
+		".ROYYYYYYOR.",
+		".ROYYYYYYOR.",
+		".ROYYYYYYOR.",
+		"ROOYYYYYYOR.",
+		"ROOYYYYYYOR.",
+		"ROYYYYYYYYR.",
+		"ROYYYYYYYYOR",
+		"ROYYYYYYYYOR",
+		"ROYYYYYYYYOR",
+		"RROYYYYYYORR",
+		"RROYYYYYYORR",
+		".RROYYYYORR.",
+	],
+]
+
+## How long the two flames take to crawl from the edges to the centre island (~10s Atari ST pace).
+@export_range(1.0, 15.0, 0.25) var burn_duration := 10.0
 ## Left front stops at this UV coordinate (right front mirrors at 1 - value).
 @export_range(0.02, 0.49, 0.01) var burn_stop_uv := 0.2
 ## How many collision segments the bridge is split into at runtime.
 @export_range(4, 48, 1) var segment_count := 18
-## Global multiplier for particle sizes (tune on your screen).
+## Global multiplier for flame/ember sizes (tune on your screen).
 @export_range(0.25, 3.0, 0.05) var fx_scale := 1.0
 
 var _sprite: Sprite2D
@@ -50,9 +206,8 @@ var _original_collision: CollisionShape2D
 var _segments: Array[CollisionShape2D] = []
 var _segment_bounds: Array[Vector2] = []   # x0, x1 of each segment (body-local)
 
-var _flame_fx: Array[GPUParticles2D] = []  # [left front, right front]
-var _ember_fx: Array[GPUParticles2D] = []  # [left falling cinders, right falling cinders]
-var _ash_fx: Array[GPUParticles2D] = []    # [left rising pixel ash, right rising pixel ash]
+var _flame_tongues: Array[AnimatedSprite2D] = [] # [left flame, right flame]
+var _ember_fx: Array[GPUParticles2D] = []        # [left sparse cinders, right sparse cinders]
 var _fx_emitting := false
 
 var _burning := false
@@ -153,20 +308,17 @@ func _sync_front() -> void:
 	if _material:
 		_material.set_shader_parameter("burn_front", fu)
 
-	if _flame_fx.size() == 2:
-		_flame_fx[0].position.x = left_x - 4.0
-		_flame_fx[1].position.x = right_x + 4.0
+	if _flame_tongues.size() == 2:
+		_flame_tongues[0].position.x = left_x
+		_flame_tongues[1].position.x = right_x
 	if _ember_fx.size() == 2:
-		_ember_fx[0].position.x = left_x - 8.0
-		_ember_fx[1].position.x = right_x + 8.0
-	if _ash_fx.size() == 2:
-		_ash_fx[0].position.x = left_x - 14.0
-		_ash_fx[1].position.x = right_x + 14.0
+		_ember_fx[0].position.x = left_x - 4.0
+		_ember_fx[1].position.x = right_x + 4.0
 
-	# Stop spawning new particles near the end so live ones fizzle out naturally.
+	# Stop spawning sparse embers near the end so live specks fizzle out cleanly.
 	if _fx_emitting and _burn_progress >= FX_EMIT_STOP_PROGRESS:
 		_fx_emitting = false
-		for p in _all_fx():
+		for p in _ember_fx:
 			p.emitting = false
 
 	# Collapse segments whose whole column is behind a front.
@@ -235,27 +387,34 @@ func _build_segments() -> void:
 		_segment_bounds.append(Vector2(seg.position.x - seg_w * 0.5, seg.position.x + seg_w * 0.5))
 
 
-func _all_fx() -> Array[GPUParticles2D]:
-	return _flame_fx + _ember_fx + _ash_fx
-
-
 func _build_fx() -> void:
-	# Crisp, nearest-neighbor solid pixel blocks — no blurry radial gradients.
-	var px_4 := _make_pixel_square_texture(4)
+	# Build one crisp 5-frame Atari ST-style pixel flame tongue per side,
+	# anchored flush on the lava top and licking just over the bridge, plus
+	# a very restrained trickle of tiny 2x2 falling pixel embers.
+	var frames := _make_flame_sprite_frames()
+	var lava_surface_y := _surface_y + 54.0
+
+	_flame_tongues = []
+	for side in 2:
+		var tongue := AnimatedSprite2D.new()
+		tongue.name = "FlameTongue%d" % side
+		tongue.sprite_frames = frames
+		tongue.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tongue.centered = false
+		tongue.offset = Vector2(-6.0, -28.0)
+		tongue.scale = Vector2(2.0 * fx_scale, 2.0 * fx_scale)
+		tongue.flip_h = (side == 1)
+		tongue.position = Vector2(-400.0 if side == 0 else 400.0, lava_surface_y)
+		tongue.z_index = 2
+		tongue.visible = false
+		add_child(tongue)
+		_flame_tongues.append(tongue)
+
 	var px_2 := _make_pixel_square_texture(2)
-
-	_flame_fx = [_make_flame_emitter(px_4), _make_flame_emitter(px_4)]
 	_ember_fx = [_make_ember_emitter(px_2), _make_ember_emitter(px_2)]
-	_ash_fx = [_make_ash_emitter(px_2), _make_ash_emitter(px_2)]
-
-	_flame_fx[0].position = Vector2(-400.0, _surface_y + 3.0)
-	_flame_fx[1].position = Vector2(400.0, _surface_y + 3.0)
 	_ember_fx[0].position = Vector2(-404.0, _surface_y + 8.0)
 	_ember_fx[1].position = Vector2(404.0, _surface_y + 8.0)
-	_ash_fx[0].position = Vector2(-412.0, _surface_y)
-	_ash_fx[1].position = Vector2(412.0, _surface_y)
-
-	for p in _all_fx():
+	for p in _ember_fx:
 		p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		add_child(p)
 		p.visible = false
@@ -263,7 +422,13 @@ func _build_fx() -> void:
 
 func _show_fx(on: bool) -> void:
 	_fx_emitting = on
-	for p in _all_fx():
+	for tongue in _flame_tongues:
+		tongue.visible = on
+		if on:
+			tongue.play("burn")
+		else:
+			tongue.stop()
+	for p in _ember_fx:
 		if on:
 			p.visible = true
 			p.emitting = true
@@ -271,6 +436,34 @@ func _show_fx(on: bool) -> void:
 		else:
 			p.emitting = false
 			p.visible = false
+
+
+func _make_flame_sprite_frames() -> SpriteFrames:
+	var sf := SpriteFrames.new()
+	if not sf.has_animation("burn"):
+		sf.add_animation("burn")
+	sf.set_animation_speed("burn", 9.0)
+	sf.set_animation_loop("burn", true)
+
+	var palette := {
+		"R": Color(0.85, 0.11, 0.03, 1.0),  # lava crimson outer tip
+		"O": Color(1.0, 0.48, 0.08, 1.0),   # arcade orange body
+		"Y": Color(1.0, 0.94, 0.25, 1.0),   # bright yellow inner core
+	}
+
+	for rows in FLAME_FRAMES:
+		var h: int = rows.size()
+		var w: int = rows[0].length()
+		var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		for y in h:
+			var row: String = rows[y]
+			for x in w:
+				var ch := row[x]
+				if palette.has(ch):
+					img.set_pixel(x, y, palette[ch])
+		sf.add_frame("burn", ImageTexture.create_from_image(img))
+	return sf
 
 
 func _make_pixel_square_texture(size_px: int) -> ImageTexture:
@@ -282,70 +475,30 @@ func _make_pixel_square_texture(size_px: int) -> ImageTexture:
 func _make_shrink_curve() -> CurveTexture:
 	var curve := Curve.new()
 	curve.add_point(Vector2(0.0, 1.0))
-	curve.add_point(Vector2(0.55, 0.85))
-	curve.add_point(Vector2(0.85, 0.45))
+	curve.add_point(Vector2(0.6, 0.8))
 	curve.add_point(Vector2(1.0, 0.0))
 	var tex := CurveTexture.new()
 	tex.curve = curve
 	return tex
 
 
-func _make_flame_emitter(tex: Texture2D) -> GPUParticles2D:
+func _make_ember_emitter(tex: Texture2D) -> GPUParticles2D:
+	# Subtle trickle of tiny 2x2 pixel embers dropping into the lava pit.
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(11.0, 3.0, 0.0)
-	pm.direction = Vector3(0.0, -1.0, 0.0)
-	pm.spread = 22.0
-	pm.initial_velocity_min = 32.0 * fx_scale
-	pm.initial_velocity_max = 72.0 * fx_scale
-	pm.gravity = Vector3(0.0, -20.0, 0.0)
-	pm.damping_min = 12.0
-	pm.damping_max = 28.0
-	pm.scale_min = 0.75 * fx_scale
+	pm.emission_box_extents = Vector3(5.0, 2.0, 0.0)
+	pm.direction = Vector3(0.0, 1.0, 0.0)
+	pm.spread = 35.0
+	pm.initial_velocity_min = 12.0 * fx_scale
+	pm.initial_velocity_max = 36.0 * fx_scale
+	pm.gravity = Vector3(0.0, 220.0, 0.0)
+	pm.scale_min = 1.0 * fx_scale
 	pm.scale_max = 1.5 * fx_scale
 	pm.scale_curve = _make_shrink_curve()
 
-	# Stepped arcade fire ramp matched to lava.png & lava_wave.gdshader.
 	var ramp := Gradient.new()
 	ramp.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
-	ramp.offsets = PackedFloat32Array([0.0, 0.25, 0.6, 0.88])
-	ramp.colors = PackedColorArray([
-		Color(1.0, 0.94, 0.25, 1.0),   # bright arcade yellow core
-		Color(1.0, 0.48, 0.08, 1.0),   # lava highlight orange
-		Color(0.85, 0.11, 0.03, 1.0),  # lava crimson
-		Color(0.35, 0.04, 0.02, 1.0),  # dark dying ember
-	])
-	var ramp_tex := GradientTexture1D.new()
-	ramp_tex.gradient = ramp
-	pm.color_ramp = ramp_tex
-
-	var p := GPUParticles2D.new()
-	p.texture = tex
-	p.process_material = pm
-	p.amount = 36
-	p.lifetime = 0.42
-	p.local_coords = false
-	p.emitting = false
-	return p
-
-
-func _make_ember_emitter(tex: Texture2D) -> GPUParticles2D:
-	# Crumbling charred/glowing pixel debris falling down into the lava pit.
-	var pm := ParticleProcessMaterial.new()
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(10.0, 2.0, 0.0)
-	pm.direction = Vector3(0.0, 1.0, 0.0)
-	pm.spread = 55.0
-	pm.initial_velocity_min = 15.0 * fx_scale
-	pm.initial_velocity_max = 50.0 * fx_scale
-	pm.gravity = Vector3(0.0, 240.0, 0.0)
-	pm.scale_min = 1.0 * fx_scale
-	pm.scale_max = 2.0 * fx_scale
-	pm.scale_curve = _make_shrink_curve()
-
-	var ramp := Gradient.new()
-	ramp.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
-	ramp.offsets = PackedFloat32Array([0.0, 0.4, 0.75])
+	ramp.offsets = PackedFloat32Array([0.0, 0.45, 0.8])
 	ramp.colors = PackedColorArray([
 		Color(1.0, 0.62, 0.14, 1.0),   # hot falling spark
 		Color(0.85, 0.15, 0.04, 1.0),  # cooling red cinder
@@ -358,46 +511,8 @@ func _make_ember_emitter(tex: Texture2D) -> GPUParticles2D:
 	var p := GPUParticles2D.new()
 	p.texture = tex
 	p.process_material = pm
-	p.amount = 22
-	p.lifetime = 0.48
-	p.local_coords = false
-	p.emitting = false
-	return p
-
-
-func _make_ash_emitter(tex: Texture2D) -> GPUParticles2D:
-	# Sparse rising pixel sparks/ash replacing the giant translucent grey clouds.
-	var pm := ParticleProcessMaterial.new()
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(10.0, 2.0, 0.0)
-	pm.direction = Vector3(0.0, -1.0, 0.0)
-	pm.spread = 32.0
-	pm.initial_velocity_min = 24.0 * fx_scale
-	pm.initial_velocity_max = 55.0 * fx_scale
-	pm.gravity = Vector3(0.0, -10.0, 0.0)
-	pm.damping_min = 6.0
-	pm.damping_max = 16.0
-	pm.scale_min = 1.0 * fx_scale
-	pm.scale_max = 1.5 * fx_scale
-	pm.scale_curve = _make_shrink_curve()
-
-	var ramp := Gradient.new()
-	ramp.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
-	ramp.offsets = PackedFloat32Array([0.0, 0.45, 0.8])
-	ramp.colors = PackedColorArray([
-		Color(0.95, 0.32, 0.06, 1.0),  # glowing spark
-		Color(0.32, 0.12, 0.08, 1.0),  # dark ember ash
-		Color(0.18, 0.14, 0.12, 1.0),  # crisp charcoal pixel
-	])
-	var ramp_tex := GradientTexture1D.new()
-	ramp_tex.gradient = ramp
-	pm.color_ramp = ramp_tex
-
-	var p := GPUParticles2D.new()
-	p.texture = tex
-	p.process_material = pm
-	p.amount = 14
-	p.lifetime = 0.55
+	p.amount = 10
+	p.lifetime = 0.42
 	p.local_coords = false
 	p.emitting = false
 	return p
